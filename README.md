@@ -195,7 +195,7 @@ with Places API (New) Text Search, biased to its own point, and only a Google
 place within 250 m with a matching name counts. Google's terms don't allow
 caching any of this, so nothing is stored and the browser holds them only
 while they're on screen. Google bills each lookup (the description puts it
-in the Text Search Enterprise + Atmosphere tier), so each member gets 40 venue
+in the Text Search Enterprise + Atmosphere tier), so each member gets 60 venue
 lookups a minute. The planner chat doesn't use them. Without the key, venues show no ratings.
 
 Each member's venue needs are kept in `member_venue_need` and only ever read for

@@ -11,8 +11,8 @@ import { listItems } from './shortlist.js'
 
 type Allow = (userId: string, lookups: number) => boolean
 
-/** Google bills each lookup, so a member gets a few screens' worth a minute, counted per venue. */
-const ratingLookups = rateLimiter({ limit: 40, windowMs: 60_000 })
+/** Google bills each lookup, so a member gets a few pages of venues a minute, counted per venue. */
+const ratingLookups = rateLimiter({ limit: 60, windowMs: 60_000 })
 const defaultAllow: Allow = (userId, lookups) => ratingLookups.take(userId, lookups)
 
 type Wanted = LatLng & { key: string; name: string }
