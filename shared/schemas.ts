@@ -50,6 +50,8 @@ export const setExactStartInput = meetupIdInput.extend({
 
 /** Most places a shortlist can hold, so a ballot stays quick to rank. */
 export const SHORTLIST_MAX = 8
+/** Search results rated at once: the venues shown. */
+export const VENUES_RATED = 8
 /** Longest a vote can stay open. */
 export const VOTING_MAX_DAYS = 30
 
@@ -162,6 +164,13 @@ export const addVenueInput = meetupIdInput.extend({
   venueToken: venueTokenField,
   note: shortlistNoteField.optional(),
 })
+
+/** Venues on screen to show Google ratings for: search results by token, shortlisted venues by id. */
+export const venueRatingsInput = meetupIdInput.extend({
+  venueTokens: z.array(venueTokenField).max(VENUES_RATED).default([]),
+  itemIds: z.array(z.uuid()).max(SHORTLIST_MAX).default([]),
+})
+export type VenueRatingsInput = z.infer<typeof venueRatingsInput>
 
 export const venueNameField = z.string().trim().min(2, 'Give the place a name').max(120)
 

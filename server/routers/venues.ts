@@ -4,15 +4,17 @@ import {
   findVenueInput,
   meetupIdInput,
   setVenueNeedsInput,
+  venueRatingsInput,
   venueSearchInput,
 } from '../../shared/schemas.js'
 import { myVenueNeeds, setMyVenueNeeds } from '../meetups/needs.js'
+import { venueRatings } from '../meetups/ratings.js'
 import { addOwnVenue, addVenue, findVenue, searchVenues, shortlistTimes } from '../meetups/venues.js'
 import { meetupChangeProcedure, protectedProcedure, router } from '../trpc.js'
 
 export const venuesRouter = router({
   /** Whether venue search can be offered on this deployment. */
-  available: protectedProcedure.query(({ ctx }) => ({ search: !!ctx.venues?.search })),
+  available: protectedProcedure.query(({ ctx }) => ({ search: !!ctx.venues?.search, ratings: !!ctx.venues?.ratings })),
   /** The caller's own needs. Nobody else's are ever sent. */
   myNeeds: protectedProcedure
     .input(meetupIdInput)
@@ -33,6 +35,10 @@ export const venuesRouter = router({
   addOwn: meetupChangeProcedure
     .input(addOwnVenueInput)
     .mutation(({ ctx, input }) => addOwnVenue(ctx.db, ctx.towns, input, ctx.user.id)),
+  /** Google stars and prices for venues on screen. Empty without a Google key. */
+  ratings: protectedProcedure
+    .input(venueRatingsInput)
+    .query(({ ctx, input }) => venueRatings(ctx.db, ctx.venues, input, ctx.user.id)),
   shortlistTimes: protectedProcedure
     .input(meetupIdInput)
     .query(({ ctx, input }) => shortlistTimes(ctx.db, input, ctx.user.id, ctx.travelTimes)),

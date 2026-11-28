@@ -183,8 +183,17 @@ then scores the finalists on everyone's drive time the same way as the towns.
 Each place is placed in its nearest town, and the winning venue settles the
 town. The Favor slider changes which towns are searched, and the page says where
 it looked. Each venue shows what the map lists: kind or cuisine, address,
-opening hours, website and features. OpenStreetMap has no ratings or prices, so
-those aren't shown.
+opening hours, website and features.
+
+OpenStreetMap has no ratings or prices, so with `GOOGLE_PLACES_API_KEY` set,
+each venue on screen (and each shortlisted venue that came from a search) also
+shows Google's stars, review count, price level and price range, linked to
+Google Maps (`server/places/googleRatings.ts`). Each venue is looked up by name
+with Places API (New) Text Search, biased to its own point, and only a Google
+place within 250 m with a matching name counts. Google bills each lookup, so
+the browser keeps ratings in memory for half an hour, each member gets six
+lookups of a screen a minute, and nothing is stored (Google's terms don't allow
+it). The planner chat doesn't use them. Without the key, venues show no ratings.
 
 Each member's venue needs are kept in `member_venue_need` and only ever read for
 that member, or combined for the whole group. The search asks the map for the
@@ -332,7 +341,12 @@ CI fails if the schema and the migrations disagree.
    driving times, address lookups and venue search. Make a free Geoapify
    account and project, and copy the project's API key. Without it, drive times
    are estimates from distance and venues can only be added by name.
-8. Push a branch: Vercel builds a preview, the build migrates that preview's
+8. Optional: add `GOOGLE_PLACES_API_KEY` for Production and Preview to show
+   Google stars and prices on venues. In Google Cloud, make a project, turn on
+   billing and **Places API (New)**, and create an API key restricted to that
+   API. Google bills each lookup after a monthly free allowance, so set a
+   daily request cap on the API's Quotas page.
+9. Push a branch: Vercel builds a preview, the build migrates that preview's
    Neon branch (`npm run vercel-build`), and the PR gets a link.
 
 ## Scripts

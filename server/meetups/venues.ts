@@ -13,7 +13,7 @@ import {
   type TravelTimeProvider,
   type VenueFacts,
 } from '../../domain/index.js'
-import type { VenueKind, VenueNeed } from '../../shared/schemas.js'
+import { VENUES_RATED, type VenueKind, type VenueNeed } from '../../shared/schemas.js'
 import type { Db } from '../db/client.js'
 import { shortlistItem } from '../db/schema.js'
 import type { VenueTools } from '../places/configuredVenues.js'
@@ -36,8 +36,8 @@ const PER_AREA = 20
 const ENOUGH_FILTERED = 6
 /** Venues that get real drive times, picked by estimates first. */
 const REAL_TIMES_FOR = 12
-/** Venues shown. */
-const VENUES_SHOWN = 8
+/** Venues shown, each of which can get a Google rating. */
+const VENUES_SHOWN = VENUES_RATED
 /** A venue belongs to the nearest town within this many km. */
 const TOWN_RADIUS_KM = 25
 

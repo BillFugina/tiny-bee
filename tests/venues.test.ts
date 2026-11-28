@@ -5,6 +5,7 @@ import { fit, groupNeeds, NICE_BONUS_MINUTES, rankVenues, type LatLng } from '..
 import { createDb, type Db } from '../server/db/client.js'
 import { user } from '../server/db/schema.js'
 import type { VenueTools } from '../server/places/configuredVenues.js'
+import type { RatingLookup } from '../server/places/googleRatings.js'
 import { createTownDirectory } from '../server/places/directory.js'
 import { readVenueToken, signVenue, type SignedVenue } from '../server/places/venueToken.js'
 import {
@@ -210,7 +211,7 @@ describe.skipIf(!url)('venues against Postgres', () => {
   const friend = newUser('Friend')
   const stranger = newUser('Stranger')
   const calls: { conditions: readonly string[] }[] = []
-  const venues: VenueTools = { search: fakeSearch(calls), secret: 'test-secret' }
+  const venues: VenueTools = { search: fakeSearch(calls), ratings: null, secret: 'test-secret' }
   const as = (u: SessionUser, tools: VenueTools | null = venues) => createCaller({ db, user: u, towns, venues: tools })
 
   beforeAll(async () => {
@@ -304,10 +305,57 @@ describe.skipIf(!url)('venues against Postgres', () => {
     expect(found[0]).toMatchObject({ name: 'Blue Plate', town: 'Midway, NC' })
     await as(me).venues.add({ meetupId, venueToken: found[0]!.token })
 
-    expect(await as(me, null).venues.available()).toEqual({ search: false })
+    expect(await as(me, null).venues.available()).toEqual({ search: false, ratings: false })
     await expect(as(me, null).venues.search({ meetupId, kind: 'bar' })).rejects.toMatchObject({
       code: 'PRECONDITION_FAILED',
     })
     await expect(as(stranger).venues.search({ meetupId, kind: 'bar' })).rejects.toMatchObject({ code: 'FORBIDDEN' })
+  })
+
+  it("shows Google's stars for search results and shortlisted venues, and nothing to strangers", async () => {
+    const meetupId = await meetupWithStarts('Ratings')
+    const asked: string[] = []
+    const ratings: RatingLookup = {
+      async find({ name }) {
+        asked.push(name)
+        if (name.startsWith('Steak')) throw new Error('Google is down')
+        return { rating: 4.4, ratingCount: 120, priceLevel: '$$', priceRange: null, mapsUrl: null }
+      },
+    }
+    const withRatings: VenueTools = { ...venues, ratings }
+    expect(await as(me, withRatings).venues.available()).toEqual({ search: true, ratings: true })
+
+    const result = await as(me, withRatings).venues.search({ meetupId, kind: 'restaurant' })
+    const veg = result.venues.find((v) => v.name.startsWith('Veg'))!
+    const steak = result.venues.find((v) => v.name.startsWith('Steak'))!
+    const got = await as(friend, withRatings).venues.ratings({ meetupId, venueTokens: [veg.token, steak.token] })
+    expect(got.ratings[veg.placeId]).toMatchObject({ rating: 4.4, priceLevel: '$$' })
+    // One failed lookup only blanks that venue.
+    expect(got.ratings[steak.placeId]).toBeNull()
+
+    // A token for another meetup is ignored, not looked up.
+    asked.length = 0
+    const other = await meetupWithStarts('Other ratings')
+    expect((await as(me, withRatings).venues.ratings({ meetupId: other, venueTokens: [veg.token] })).ratings).toEqual(
+      {},
+    )
+    expect(asked).toEqual([])
+
+    // Shortlisted venues from a search are rated by item id; ones typed in are not.
+    await as(me, withRatings).venues.add({ meetupId, venueToken: veg.token })
+    await as(me, withRatings).venues.addOwn({ meetupId, name: 'Corner Spot', townId: 2 })
+    const items = (await as(me).shortlist.list({ meetupId })).items
+    const fromSearch = items.find((i) => i.venue?.name === veg.name)!
+    const typed = items.find((i) => i.venue?.name === 'Corner Spot')!
+    const byItem = await as(me, withRatings).venues.ratings({ meetupId, itemIds: [fromSearch.id, typed.id] })
+    expect(Object.keys(byItem.ratings)).toEqual([fromSearch.id])
+
+    // Without a key there's nothing to show and nothing is asked.
+    asked.length = 0
+    expect((await as(me).venues.ratings({ meetupId, venueTokens: [veg.token] })).ratings).toEqual({})
+    expect(asked).toEqual([])
+    await expect(
+      as(stranger, withRatings).venues.ratings({ meetupId, venueTokens: [veg.token] }),
+    ).rejects.toMatchObject({ code: 'FORBIDDEN' })
   })
 })

@@ -2302,6 +2302,22 @@ button.pill-button--on {
 .pill--quiet {
   color: var(--muted);
 }
+.venue-rating {
+  flex-wrap: wrap;
+  align-items: center;
+  column-gap: 10px;
+  color: var(--body);
+}
+.venue-rating__stars {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.venue-rating__stars svg {
+  margin-top: 0;
+  color: var(--accent);
+  fill: currentColor;
+}
 .venues__where {
   display: flex;
   align-items: flex-start;

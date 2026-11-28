@@ -16,6 +16,7 @@ import { useTRPC } from '../../lib/trpc'
 import { FieldErrors } from './FieldErrors'
 import { TownCard } from './TownCard'
 import { useInvalidateMeetup } from './useInvalidateMeetup'
+import { useVenueRatings, VenueRating } from './VenueRating'
 
 type Found = inferRouterOutputs<AppRouter>['venues']['search']['venues'][number]
 
@@ -58,6 +59,8 @@ export function VenueFinder(props: {
       },
     ),
   )
+
+  const ratings = useVenueRatings(meetupId, search.data?.venues.map((v) => v.token) ?? [])
 
   const planning = shortlist.data?.phase === 'planning'
   const holdsTowns = shortlist.data?.kind === 'town'
@@ -125,6 +128,7 @@ export function VenueFinder(props: {
                 subtitle={[v.category, v.town].filter(Boolean).join(' · ')}
                 details={
                   <VenueDetails
+                    rating={<VenueRating rating={ratings[v.placeId]} />}
                     address={v.address}
                     hours={v.hours}
                     website={v.website}
@@ -169,8 +173,8 @@ export function VenueFinder(props: {
       ) : null}
       <p className="muted small">
         Places from <a href="https://www.geoapify.com/">Geoapify</a> with{' '}
-        <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> data. Ratings and prices aren't in this
-        data.
+        <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> data.
+        {available.data?.ratings ? ' Stars and prices from Google Maps.' : " Ratings and prices aren't in this data."}
       </p>
     </div>
   )
@@ -178,6 +182,7 @@ export function VenueFinder(props: {
 
 /** A venue's details and whether it suits the group. Never says whose need it misses. */
 export function VenueDetails(props: {
+  rating?: ReactNode
   address: string | null
   hours?: string | null
   website?: string | null
@@ -187,6 +192,7 @@ export function VenueDetails(props: {
 }) {
   return (
     <div className="venue-details">
+      {props.rating}
       {props.address ? <p className="venue-details__address">{props.address}</p> : null}
       {props.hours ? (
         <p className="venue-details__line">

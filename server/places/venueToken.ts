@@ -20,9 +20,13 @@ export type SignedVenue = {
 }
 
 const LIFETIME_MS = 24 * 60 * 60 * 1000
+const HOUR_MS = 60 * 60 * 1000
 
 export function signVenue(secret: string, venue: SignedVenue, now = Date.now()): string {
-  const body = Buffer.from(JSON.stringify({ ...venue, exp: now + LIFETIME_MS })).toString('base64url')
+  // Rounded up to the hour, so the same search gives the same token for a while
+  // and the screen can reuse what it already looked up for it.
+  const exp = Math.ceil((now + LIFETIME_MS) / HOUR_MS) * HOUR_MS
+  const body = Buffer.from(JSON.stringify({ ...venue, exp })).toString('base64url')
   return `${body}.${mac(secret, body)}`
 }
 

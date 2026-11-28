@@ -252,3 +252,9 @@ export const SearchIcon = (p: Props) => (
     <path d="m21 21-4.3-4.3" />
   </Icon>
 )
+
+export const StarIcon = (p: Props) => (
+  <Icon {...p}>
+    <path d="M12 2.5l2.9 6 6.6.9-4.8 4.6 1.2 6.5L12 17.4l-5.9 3.1 1.2-6.5L2.5 9.4l6.6-.9z" />
+  </Icon>
+)

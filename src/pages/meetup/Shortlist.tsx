@@ -2,12 +2,15 @@ import { useMutation, useQuery } from '@tanstack/react-query'
 import { MapPinIcon, UsersIcon, XIcon } from '../../components/icons'
 import { useTRPC } from '../../lib/trpc'
 import { useInvalidateMeetup } from './useInvalidateMeetup'
+import { useVenueRatings, VenueRating } from './VenueRating'
 
 export function Shortlist({ meetupId }: { meetupId: string }) {
   const trpc = useTRPC()
   const invalidate = useInvalidateMeetup()
   const shortlist = useQuery(trpc.shortlist.list.queryOptions({ meetupId }))
   const remove = useMutation(trpc.shortlist.remove.mutationOptions({ onSuccess: invalidate }))
+  const venueIds = shortlist.data?.items.filter((i) => i.venue).map((i) => i.id) ?? []
+  const ratings = useVenueRatings(meetupId, [], venueIds)
 
   if (!shortlist.data) {
     return shortlist.error ? <p className="error">{shortlist.error.message}</p> : null
@@ -45,6 +48,7 @@ export function Shortlist({ meetupId }: { meetupId: string }) {
                     {item.venue.suitsEveryone ? '' : ' · may not suit everyone'}
                   </span>
                 ) : null}
+                {item.venue ? <VenueRating rating={ratings[item.id]} /> : null}
                 <span className="muted small">Added by {item.addedBy}</span>
                 {item.note ? <span className="shortlist__note">{item.note}</span> : null}
               </span>
