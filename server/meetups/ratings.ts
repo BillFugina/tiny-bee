@@ -9,11 +9,11 @@ import { readVenueToken } from '../places/venueToken.js'
 import { requireMember } from './members.js'
 import { listItems } from './shortlist.js'
 
-type Allow = (userId: string) => boolean
+type Allow = (userId: string, lookups: number) => boolean
 
-/** Google bills each lookup, so a member gets a few screens' worth a minute. */
-const ratingCalls = rateLimiter({ limit: 6, windowMs: 60_000 })
-const defaultAllow: Allow = (userId) => ratingCalls.take(userId)
+/** Google bills each lookup, so a member gets a few screens' worth a minute, counted per venue. */
+const ratingLookups = rateLimiter({ limit: 40, windowMs: 60_000 })
+const defaultAllow: Allow = (userId, lookups) => ratingLookups.take(userId, lookups)
 
 type Wanted = LatLng & { key: string; name: string }
 
@@ -48,7 +48,7 @@ export async function venueRatings(
     }
   }
   if (!wanted.length) return { ratings: {} }
-  if (!allow(userId)) {
+  if (!allow(userId, wanted.length)) {
     throw new TRPCError({ code: 'TOO_MANY_REQUESTS', message: 'Too many rating lookups at once. Try again soon.' })
   }
 

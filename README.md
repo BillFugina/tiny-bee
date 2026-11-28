@@ -192,8 +192,8 @@ Google Maps (`server/places/googleRatings.ts`). Each venue is looked up by name
 with Places API (New) Text Search, biased to its own point, and only a Google
 place within 250 m with a matching name counts. Google's terms don't allow
 caching ratings or prices, so nothing is stored and the browser holds them only
-while they're on screen. Google bills each lookup, so each member gets six
-lookups of a screen a minute. The planner chat doesn't use them. Without the key, venues show no ratings.
+while they're on screen. Google bills each lookup, so each member gets 40
+venue lookups a minute. The planner chat doesn't use them. Without the key, venues show no ratings.
 
 Each member's venue needs are kept in `member_venue_need` and only ever read for
 that member, or combined for the whole group. The search asks the map for the

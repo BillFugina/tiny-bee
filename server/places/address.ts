@@ -90,15 +90,15 @@ export function rateLimiter({
 }) {
   const hits = new Map<string, number[]>()
   return {
-    /** Records a lookup and says whether it's allowed. */
-    take(key: string): boolean {
+    /** Records `count` lookups (default 1) and says whether they're allowed; none are recorded when not. */
+    take(key: string, count = 1): boolean {
       const t = now()
       const recent = (hits.get(key) ?? []).filter((at) => t - at < windowMs)
-      if (recent.length >= limit) {
+      if (recent.length + count > limit) {
         hits.set(key, recent)
         return false
       }
-      recent.push(t)
+      for (let i = 0; i < count; i++) recent.push(t)
       hits.set(key, recent)
       // Keep the map from growing without bound on a long-lived instance.
       if (hits.size > 5000) {
