@@ -21,6 +21,7 @@ import { Planner } from './meetup/Planner'
 import { ReadyToVote } from './meetup/ReadyToVote'
 import { Results } from './meetup/Results'
 import { Shortlist } from './meetup/Shortlist'
+import { VenueNeeds } from './meetup/VenueNeeds'
 import { StatusBand, type Stage } from './meetup/StatusBand'
 import { Vote } from './meetup/Vote'
 import { useLiveMeetup } from './meetup/useLiveMeetup'
@@ -189,10 +190,10 @@ function MemberView({ meetupId }: { meetupId: string }) {
               <SparklesIcon size={16} />
               {kicker}
             </p>
-            <h2 className="view-title">Find the fairest town for everyone.</h2>
+            <h2 className="view-title">Find the fairest place for everyone.</h2>
             <p className="view-lead">
-              Tiny Bee matched everyone's starting points and found a few places in between. Add the towns your group
-              would be happy to visit.
+              Tiny Bee matched everyone's starting points and looks for venues in the fairest towns between them.
+              Shortlist a few, and one vote settles where you meet.
             </p>
           </div>
           <FairAreas
@@ -201,6 +202,7 @@ function MemberView({ meetupId }: { meetupId: string }) {
               <aside className="discovery__side" aria-label="Shortlist">
                 <Shortlist meetupId={meetupId} />
                 <ReadyToVote meetupId={meetupId} />
+                <VenueNeeds meetupId={meetupId} />
               </aside>
             }
           />

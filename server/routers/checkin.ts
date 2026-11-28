@@ -19,6 +19,7 @@ export const checkinRouter = router({
         ctx.user.id,
         ctx.origin ?? null,
         ctx.travelTimes ?? null,
+        ctx.venues ?? null,
       ),
     ),
 })

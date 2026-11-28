@@ -22,9 +22,8 @@ export function Results({ meetupId }: { meetupId: string }) {
   if (!result) return null
 
   const final = result.rounds.at(-1)
-  const winnerTown = result.winner
-    ? shortlist.data?.items.find((item) => item.id === result.winner!.id)?.townId
-    : undefined
+  const winnerItem = result.winner ? shortlist.data?.items.find((item) => item.id === result.winner!.id) : undefined
+  const winnerTown = winnerItem?.kind === 'town' ? winnerItem.townId : undefined
   const areas = fair.data ? [...fair.data.areas, ...fair.data.closestMisses] : []
   const winnerArea = winnerTown === undefined ? undefined : areas.find((a) => a.id === String(winnerTown))
 
@@ -84,7 +83,9 @@ export function Results({ meetupId }: { meetupId: string }) {
               </h3>
               <span className="pill pill--accent">Selected</span>
             </div>
-            {winnerArea ? (
+            {winnerItem?.venue ? (
+              <VenueWinner meetupId={meetupId} itemId={winnerItem.id} venue={winnerItem.venue} />
+            ) : winnerArea ? (
               <TownCard area={winnerArea} title={result.winner.label} />
             ) : (
               <article className="town-card">
@@ -101,6 +102,51 @@ export function Results({ meetupId }: { meetupId: string }) {
       </div>
       {final ? <Breakdown result={result} /> : null}
     </div>
+  )
+}
+
+type Venue = NonNullable<inferRouterOutputs<AppRouter>['shortlist']['list']['items'][number]['venue']>
+
+/** The winning venue with everyone's drive to it, its address and a map link. */
+function VenueWinner({ meetupId, itemId, venue }: { meetupId: string; itemId: string; venue: Venue }) {
+  const trpc = useTRPC()
+  const times = useQuery(trpc.venues.shortlistTimes.queryOptions({ meetupId }))
+  const area = times.data?.items.find((i) => i.id === itemId)
+  const map = `https://www.openstreetmap.org/?mlat=${venue.lat}&mlon=${venue.lng}#map=17/${venue.lat}/${venue.lng}`
+  const details = (
+    <div className="venue-details">
+      {venue.address ? <p className="venue-details__address">{venue.address}</p> : null}
+      <p>
+        <a href={map} target="_blank" rel="noreferrer">
+          See it on the map
+        </a>
+      </p>
+    </div>
+  )
+  const subtitle = [venue.category, venue.town].filter(Boolean).join(' · ')
+  if (!area) {
+    return (
+      <article className="town-card">
+        <header className="town-card__head">
+          <span className="town-card__pin" aria-hidden="true">
+            <MapPinIcon size={20} />
+          </span>
+          <div>
+            <h3 className="town-card__name">{venue.name}</h3>
+            <p className="town-card__sub">{subtitle}</p>
+          </div>
+        </header>
+        {details}
+      </article>
+    )
+  }
+  return (
+    <TownCard
+      area={{ ...area, id: itemId, name: venue.name, isMidpoint: false }}
+      title={venue.name}
+      subtitle={subtitle}
+      details={details}
+    />
   )
 }
 

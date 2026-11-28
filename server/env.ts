@@ -21,6 +21,8 @@ const schema = z.object({
   EMAIL_FROM: z.string().min(3).optional(),
   // Optional: without a key, drive times are estimates from straight-line distance.
   GEOAPIFY_API_KEY: z.string().min(1).optional(),
+  // Optional: Google ratings and prices on venues. Google bills each lookup; without a key there are none.
+  GOOGLE_PLACES_API_KEY: z.string().min(1).optional(),
 })
 
 export type Env = z.infer<typeof schema>

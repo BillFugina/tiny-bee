@@ -5,7 +5,8 @@ import { drizzle } from 'drizzle-orm/node-postgres'
 import pg from 'pg'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { createDb, schema, type Db } from '../server/db/client.js'
-import { addItem, removeItem } from '../server/meetups/shortlist.js'
+import { removeItem } from '../server/meetups/shortlist.js'
+import { addOwnVenue } from '../server/meetups/venues.js'
 import { openVoting } from '../server/meetups/vote.js'
 import { ballot, ballotReceipt, meetup, shortlistItem, user } from '../server/db/schema.js'
 import { createTownDirectory } from '../server/places/directory.js'
@@ -80,14 +81,14 @@ describe.skipIf(!url)('shortlist and vote against Postgres', () => {
     return (await Promise.race([promise.catch(() => null), sleep(300).then(() => pending)])) === pending
   }
 
-  /** A meetup with the organizer, Ana and Ben, and Westford, Midway and Eastford shortlisted. */
+  /** A meetup with the organizer, Ana and Ben, and a diner in each of Westford, Midway and Eastford shortlisted. */
   async function meetupWithShortlist() {
     const { id: meetupId } = await as(organizer).meetups.create({ title: 'Vote test' })
     await as(ana).meetups.join({ meetupId })
     await as(ben).meetups.join({ meetupId })
-    const westford = await as(organizer).shortlist.add({ meetupId, townId: 1 })
-    const midway = await as(ana).shortlist.add({ meetupId, townId: 2, note: 'Good diner' })
-    const eastford = await as(ben).shortlist.add({ meetupId, townId: 3 })
+    const westford = await as(organizer).venues.addOwn({ meetupId, name: 'Diner', townId: 1 })
+    const midway = await as(ana).venues.addOwn({ meetupId, name: 'Diner', townId: 2, note: 'Good diner' })
+    const eastford = await as(ben).venues.addOwn({ meetupId, name: 'Diner', townId: 3 })
     return { meetupId, westford: westford.id, midway: midway.id, eastford: eastford.id }
   }
 
@@ -95,25 +96,29 @@ describe.skipIf(!url)('shortlist and vote against Postgres', () => {
     const { meetupId, westford, midway } = await meetupWithShortlist()
 
     const list = await as(ben).shortlist.list({ meetupId })
-    expect(list.items.map((i) => i.label)).toEqual(['Westford, NC', 'Midway, NC', 'Eastford, NC'])
+    expect(list.items.map((i) => i.label)).toEqual(['Diner, Westford, NC', 'Diner, Midway, NC', 'Diner, Eastford, NC'])
     expect(list.items[1]).toMatchObject({ note: 'Good diner', addedBy: 'Ana', canRemove: false })
 
-    await expect(as(ana).shortlist.add({ meetupId, townId: 2 })).rejects.toMatchObject({ code: 'CONFLICT' })
-    await expect(as(ana).shortlist.add({ meetupId, townId: 999 })).rejects.toMatchObject({ code: 'BAD_REQUEST' })
+    await expect(as(ana).venues.addOwn({ meetupId, name: 'Diner', townId: 2 })).rejects.toMatchObject({
+      code: 'CONFLICT',
+    })
+    await expect(as(ana).venues.addOwn({ meetupId, name: 'Diner', townId: 999 })).rejects.toMatchObject({
+      code: 'BAD_REQUEST',
+    })
     await expect(as(stranger).shortlist.list({ meetupId })).rejects.toMatchObject({ code: 'FORBIDDEN' })
     await expect(as(ben).shortlist.remove({ meetupId, itemId: midway })).rejects.toMatchObject({ code: 'FORBIDDEN' })
 
     await as(organizer).shortlist.remove({ meetupId, itemId: midway })
     await as(organizer).shortlist.remove({ meetupId, itemId: westford })
-    expect((await as(ana).shortlist.list({ meetupId })).items.map((i) => i.label)).toEqual(['Eastford, NC'])
+    expect((await as(ana).shortlist.list({ meetupId })).items.map((i) => i.label)).toEqual(['Diner, Eastford, NC'])
   })
 
   it('caps the shortlist', async () => {
     const { id: meetupId } = await as(organizer).meetups.create({ title: 'Cap test' })
-    for (const townId of [1, 2, 3, 4, 5, 6]) await as(organizer).shortlist.add({ meetupId, townId })
+    for (const townId of [1, 2, 3, 4, 5, 6]) await as(organizer).venues.addOwn({ meetupId, name: 'Diner', townId })
     // The fixture has only 7 towns, so fill two slots directly.
     await fillShortlist(meetupId, [98, 99])
-    await expect(as(organizer).shortlist.add({ meetupId, townId: 7 })).rejects.toMatchObject({
+    await expect(as(organizer).venues.addOwn({ meetupId, name: 'Diner', townId: 7 })).rejects.toMatchObject({
       message: 'The shortlist holds 8 places at most.',
     })
   })
@@ -121,21 +126,25 @@ describe.skipIf(!url)('shortlist and vote against Postgres', () => {
   it('keeps the cap when places are added at the same time', async () => {
     const { id: meetupId } = await as(organizer).meetups.create({ title: 'Cap race' })
     await fillShortlist(meetupId, [93, 94, 95, 96, 97, 98])
-    await Promise.allSettled([1, 2, 3, 4].map((townId) => as(organizer).shortlist.add({ meetupId, townId })))
+    await Promise.allSettled(
+      [1, 2, 3, 4].map((townId) => as(organizer).venues.addOwn({ meetupId, name: 'Diner', townId })),
+    )
     expect((await as(organizer).shortlist.list({ meetupId })).items).toHaveLength(8)
   })
 
   it('makes an add wait for one in flight, then refuses it at the cap', async () => {
     const { id: meetupId } = await as(organizer).meetups.create({ title: 'Cap interleave' })
     await fillShortlist(meetupId, [92, 93, 94, 95, 96, 97, 98])
-    const release = await holdTransaction((tx) => addItem(tx, towns, { meetupId, townId: 2 }, organizer.id))
-    const late = as(organizer).shortlist.add({ meetupId, townId: 1 })
+    const release = await holdTransaction((tx) =>
+      addOwnVenue(tx, towns, { meetupId, name: 'Diner', townId: 2 }, organizer.id),
+    )
+    const late = as(organizer).venues.addOwn({ meetupId, name: 'Diner', townId: 1 })
     expect(await stillWaiting(late)).toBe(true)
     await release()
     await expect(late).rejects.toMatchObject({ message: 'The shortlist holds 8 places at most.' })
     const list = await as(organizer).shortlist.list({ meetupId })
     expect(list.items).toHaveLength(8)
-    expect(list.items.at(-1)?.label).toBe('Midway, NC')
+    expect(list.items.at(-1)?.label).toBe('Diner, Midway, NC')
   })
 
   it('makes opening voting wait for a removal in flight, then sees too few places', async () => {
@@ -152,7 +161,7 @@ describe.skipIf(!url)('shortlist and vote against Postgres', () => {
   it('makes a shortlist change wait for voting to open, then refuses it', async () => {
     const { meetupId } = await meetupWithShortlist()
     const release = await holdTransaction((tx) => openVoting(tx, { meetupId, deadline: null }, organizer.id))
-    const add = as(ana).shortlist.add({ meetupId, townId: 4 })
+    const add = as(ana).venues.addOwn({ meetupId, name: 'Diner', townId: 4 })
     expect(await stillWaiting(add)).toBe(true)
     await release()
     await expect(add).rejects.toMatchObject({ message: 'Voting has started, so the shortlist is fixed.' })
@@ -186,12 +195,12 @@ describe.skipIf(!url)('shortlist and vote against Postgres', () => {
   it('opens voting only for the organizer, with two or more places', async () => {
     const { id: meetupId } = await as(organizer).meetups.create({ title: 'Open test' })
     await as(ana).meetups.join({ meetupId })
-    await as(organizer).shortlist.add({ meetupId, townId: 1 })
+    await as(organizer).venues.addOwn({ meetupId, name: 'Diner', townId: 1 })
 
     await expect(as(organizer).vote.open({ meetupId, deadline: null })).rejects.toMatchObject({
       message: 'Shortlist at least two places before voting.',
     })
-    await as(ana).shortlist.add({ meetupId, townId: 3 })
+    await as(ana).venues.addOwn({ meetupId, name: 'Diner', townId: 3 })
     await expect(as(ana).vote.open({ meetupId, deadline: null })).rejects.toMatchObject({ code: 'FORBIDDEN' })
     await expect(as(organizer).vote.open({ meetupId, deadline: new Date(Date.now() - 1000) })).rejects.toMatchObject({
       message: 'Pick a deadline in the future.',
@@ -208,7 +217,7 @@ describe.skipIf(!url)('shortlist and vote against Postgres', () => {
     await expect(as(organizer).vote.open({ meetupId, deadline: null })).rejects.toMatchObject({
       message: 'Voting has already started.',
     })
-    await expect(as(ana).shortlist.add({ meetupId, townId: 2 })).rejects.toMatchObject({
+    await expect(as(ana).venues.addOwn({ meetupId, name: 'Diner', townId: 2 })).rejects.toMatchObject({
       message: 'Voting has started, so the shortlist is fixed.',
     })
   })
@@ -266,7 +275,7 @@ describe.skipIf(!url)('shortlist and vote against Postgres', () => {
     expect(decided.phase).toBe('decided')
     expect(decided.turnout).toEqual({ voted: 3, members: 3 })
     // A three-way tie in round 1; Eastford, added last, goes, and Ben's vote moves to Midway.
-    expect(decided.result?.winner?.label).toBe('Midway, NC')
+    expect(decided.result?.winner?.label).toBe('Diner, Midway, NC')
     expect(decided.result!.rounds.length).toBeGreaterThan(0)
 
     await expect(
@@ -288,13 +297,13 @@ describe.skipIf(!url)('shortlist and vote against Postgres', () => {
     const { result } = await as(ana).vote.status({ meetupId })
     // Round 1 is a three-way tie at one each; Eastford, added last, goes first.
     // Round 2: Westford 1, Midway 2, so Midway wins.
-    expect(result?.winner).toEqual({ id: midway, label: 'Midway, NC' })
+    expect(result?.winner).toEqual({ id: midway, label: 'Diner, Midway, NC' })
     expect(result?.rounds[0]).toMatchObject({
       number: 1,
-      eliminated: 'Eastford, NC',
+      eliminated: 'Diner, Eastford, NC',
       reason: 'tie-broken-by-list-order',
     })
-    expect(result?.rounds.at(-1)).toMatchObject({ winner: 'Midway, NC', reason: 'majority' })
+    expect(result?.rounds.at(-1)).toMatchObject({ winner: 'Diner, Midway, NC', reason: 'majority' })
   })
 
   it('lets the organizer close early, and closes by itself after the deadline', async () => {
@@ -305,7 +314,7 @@ describe.skipIf(!url)('shortlist and vote against Postgres', () => {
     await as(organizer).vote.close({ meetupId: first.meetupId })
     const closed = await as(ben).vote.status({ meetupId: first.meetupId })
     expect(closed).toMatchObject({ phase: 'decided', turnout: { voted: 1, members: 3 } })
-    expect(closed.result?.winner?.label).toBe('Midway, NC')
+    expect(closed.result?.winner?.label).toBe('Diner, Midway, NC')
     await expect(as(organizer).vote.close({ meetupId: first.meetupId })).rejects.toMatchObject({
       message: 'Voting is not open.',
     })
@@ -325,6 +334,6 @@ describe.skipIf(!url)('shortlist and vote against Postgres', () => {
     })
     const late = await as(ben).vote.status({ meetupId: second.meetupId })
     expect(late).toMatchObject({ phase: 'decided' })
-    expect(late.result?.winner?.label).toBe('Eastford, NC')
+    expect(late.result?.winner?.label).toBe('Diner, Eastford, NC')
   })
 })

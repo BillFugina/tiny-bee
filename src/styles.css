@@ -2251,6 +2251,203 @@ button.chip {
 
 /* ---------- Wider screens ---------- */
 
+/* Venues: the search, private needs and places members add. */
+.venues {
+  display: grid;
+  gap: 16px;
+}
+.venues .section-head {
+  margin-bottom: 0;
+}
+.kind-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.pill-button--on,
+button.pill-button--on {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: var(--accent-ink);
+}
+.town-card__sub {
+  margin: 0 0 4px;
+  color: var(--accent-text);
+  font-size: 0.85rem;
+  font-weight: 600;
+}
+.venue-details {
+  display: grid;
+  gap: 8px;
+}
+.venue-details p {
+  margin: 0;
+}
+.venue-details__address {
+  color: var(--muted);
+  font-size: 0.88rem;
+  overflow-wrap: anywhere;
+}
+.venue-details__line {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  color: var(--muted);
+  font-size: 0.88rem;
+}
+.venue-details__line svg {
+  flex: none;
+  margin-top: 3px;
+}
+.pill--quiet {
+  color: var(--muted);
+}
+.venue-rating {
+  flex-wrap: wrap;
+  align-items: center;
+  column-gap: 10px;
+  color: var(--body);
+}
+.venues__more {
+  margin-top: 12px;
+}
+.venue-summary {
+  color: var(--body);
+}
+.venue-rating__stars {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.venue-rating__stars svg {
+  margin-top: 0;
+  color: var(--accent);
+  fill: currentColor;
+}
+.venues__where {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  margin: 0;
+  font-weight: 600;
+}
+.venues__where svg {
+  flex: none;
+  margin-top: 3px;
+  color: var(--accent-text);
+}
+.town-list.is-stale {
+  opacity: 0.6;
+  transition: opacity 0.2s;
+}
+.venue-details__fit {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.pill--warn {
+  border-color: var(--border-strong);
+  color: var(--error);
+}
+.venue-needs {
+  gap: 14px;
+}
+.venue-needs__head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  padding-bottom: 14px;
+  border-bottom: 1px solid var(--border);
+}
+.venue-needs__head h3 {
+  margin: 0 0 2px;
+}
+.venue-needs__lock {
+  display: inline-flex;
+  flex-shrink: 0;
+  color: var(--accent-text);
+}
+.venue-needs__list {
+  display: grid;
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.venue-needs__row {
+  display: grid;
+  gap: 6px;
+}
+.venue-needs__label {
+  font-size: 0.9rem;
+  font-weight: 600;
+}
+.segmented {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 2px;
+  padding: 3px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--surface-2);
+}
+.segmented__option,
+button.segmented__option {
+  padding: 6px 8px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--muted);
+  font-size: 0.78rem;
+  font-weight: 600;
+  white-space: nowrap;
+}
+button.segmented__option:hover:not(:disabled) {
+  background: var(--accent-soft);
+  color: var(--fg);
+}
+.segmented__option--on,
+button.segmented__option--on,
+button.segmented__option--on:hover:not(:disabled) {
+  background: var(--accent);
+  color: var(--accent-ink);
+}
+.add-own {
+  gap: 14px;
+  max-width: 560px;
+}
+.add-own__found {
+  display: grid;
+  gap: 10px;
+}
+.add-own__found p {
+  margin: 0;
+}
+.add-own__list {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.add-own__item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface-2);
+}
+.add-own__item > span {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
 @media (min-width: 760px) {
   .start-card {
     grid-template-columns: 0.8fr 1.2fr;

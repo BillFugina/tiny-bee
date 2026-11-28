@@ -17,7 +17,8 @@ import {
   uniqueIndex,
   uuid,
 } from 'drizzle-orm/pg-core'
-import type { InstantRunoffResult } from '../../domain/index.js'
+import type { InstantRunoffResult, VenueFacts } from '../../domain/index.js'
+import type { NeedStrength, VenueNeed } from '../../shared/schemas.js'
 
 const timestamps = {
   createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
@@ -287,6 +288,9 @@ export const memberRole = pgEnum('member_role', ['organizer', 'member'])
 /** planning: shortlist open. voting: ballots open, shortlist frozen. decided: result stored. */
 export const meetupPhase = pgEnum('meetup_phase', ['planning', 'voting', 'decided'])
 
+/** What a shortlist holds: towns, or venues in towns. One ballot never mixes the two. */
+export const shortlistKind = pgEnum('shortlist_kind', ['town', 'venue'])
+
 export const meetup = pgTable('meetup', {
   id: uuid('id').primaryKey().defaultRandom(),
   title: text('title').notNull(),
@@ -304,6 +308,11 @@ export const meetup = pgTable('meetup', {
    * cap and the two-place minimum are checked against the latest count.
    */
   shortlistCount: integer('shortlist_count').notNull().default(0),
+  /**
+   * Towns or venues, set by the first add and cleared when the shortlist
+   * empties, on the same locked update as the count, so the two can't mix.
+   */
+  shortlistKind: shortlistKind('shortlist_kind'),
   ...timestamps,
 })
 
@@ -341,6 +350,13 @@ export const meetupMember = pgTable(
      */
     checkinBusySince: timestamp('checkin_busy_since', { withTimezone: true }),
     checkinClaim: uuid('checkin_claim'),
+    /**
+     * What this member needs from a venue, private to them and their planner.
+     * The group's venues are filtered on every member's must-haves together,
+     * so nobody can tell whose need left a place out. One column, so a save
+     * replaces the whole list in one write and two saves can't interleave.
+     */
+    venueNeeds: jsonb('venue_needs').$type<{ need: VenueNeed; strength: NeedStrength }[]>().notNull().default([]),
   },
   (t) => [
     primaryKey({ columns: [t.meetupId, t.userId] }),
@@ -374,8 +390,36 @@ export const shortlistItem = pgTable(
     note: text('note'),
     addedBy: text('added_by').references(() => user.id, { onDelete: 'set null' }),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+    /**
+     * A town, or a venue in that town. For a venue, label is "Venue, Town" (what
+     * the ballot shows), lat and lng are the venue's own point (or the town's
+     * center when a member named it without a match), and the venue_ fields
+     * describe it. venue_facts is what the map says about food and access.
+     */
+    kind: shortlistKind('kind').notNull().default('town'),
+    venueName: text('venue_name'),
+    venueTown: text('venue_town'),
+    venueAddress: text('venue_address'),
+    venueCategory: text('venue_category'),
+    /** Geoapify's id, when the venue came from a search. Null for one a member typed in. */
+    venuePlaceId: text('venue_place_id'),
+    venueFacts: jsonb('venue_facts').$type<VenueFacts>(),
   },
-  (t) => [unique('shortlist_item_meetup_town_uq').on(t.meetupId, t.townId)],
+  (t) => [
+    uniqueIndex('shortlist_item_meetup_town_uq')
+      .on(t.meetupId, t.townId)
+      .where(sql`${t.kind} = 'town'`),
+    uniqueIndex('shortlist_item_meetup_place_uq')
+      .on(t.meetupId, t.venuePlaceId)
+      .where(sql`${t.venuePlaceId} is not null`),
+    uniqueIndex('shortlist_item_meetup_venue_name_uq')
+      .on(t.meetupId, t.townId, sql`lower(${t.venueName})`)
+      .where(sql`${t.kind} = 'venue'`),
+    check(
+      'shortlist_item_venue_named',
+      sql`${t.kind} = 'town' or (${t.venueName} is not null and ${t.venueTown} is not null)`,
+    ),
+  ],
 )
 
 // Who voted and what was voted live apart, with nothing to join them on. A

@@ -71,4 +71,12 @@ describe('rateLimiter', () => {
     t = 1000
     expect(limiter.take('a')).toBe(true)
   })
+
+  it('counts a batch as that many lookups, and records none when it would go over', () => {
+    const limiter = rateLimiter({ limit: 5, windowMs: 1000, now: () => 0 })
+    expect(limiter.take('a', 4)).toBe(true)
+    expect(limiter.take('a', 2)).toBe(false)
+    expect(limiter.take('a', 1)).toBe(true)
+    expect(limiter.take('a')).toBe(false)
+  })
 })

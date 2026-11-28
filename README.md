@@ -17,8 +17,9 @@ works today and what's planned.
 - **Private check-in:** each member chats with a planner agent (Claude) that
   saves their starting town, longest drive and private needs, like a budget or a
   time they must leave. Other members see only a town.
-- **Fair areas:** towns ranked by the longest single drive, with a slider that
-  blends in the group's average drive, and every member's time shown.
+- **Fair areas:** the towns with the shortest longest drive, with a Favor
+  slider that blends in the group's average drive. They decide where Tiny Bee
+  looks for venues; the group never votes on a town.
 - **Real driving times:** the finalists are scored on road times from
   Geoapify's route matrix, not straight-line distance. See
   [How drive times work](#how-drive-times-work).
@@ -26,7 +27,18 @@ works today and what's planned.
   search, so their drive times start from home instead of the town's center.
   Only a point rounded to about 100 m is kept, never the address, and nobody
   else sees it. See [Exact addresses](#exact-addresses).
-- **Shortlist:** members add towns from the ranked list, with notes.
+- **Venues:** real restaurants, bars and pubs, cafés and things to do
+  (cinemas, bowling, escape rooms, museums and more) in the fairest towns, each
+  with every member's drive time, its kind or cuisine, opening hours, website
+  and features like vegetarian options, when the map lists them. Members
+  shortlist venues, and one vote settles where they meet. Members can also add
+  a place they know. See [Venues](#venues).
+- **Private venue needs:** each member marks needs like vegetarian options or
+  wheelchair access as a must-have or a nice-to-have. Must-haves quietly leave
+  out places the map says lack them, nice-to-haves move places up, and nobody
+  sees whose need it is.
+- **Shortlist:** members add venues, with notes. A few older meetups
+  shortlisted towns, and their results still show.
 - **Vote:** anonymous ranked-choice (instant-runoff) with an optional deadline.
   Every member ranks the whole shortlist, by dragging or with arrows. Members
   see turnout, not choices, and everyone sees the result when it closes.
@@ -37,7 +49,7 @@ works today and what's planned.
 - **Readable by agents:** the home page and /agents are served as plain HTML,
   with `robots.txt` and `llms.txt`.
 - **A screen for each step:** the meetup page follows the group from the
-  private planner, to the fairest towns and shortlist, to the ranked vote and
+  private planner, to the venues and shortlist, to the ranked vote and
   the result, with the invite link and members a tap away in the header band.
 - **Light and dark themes:** a warm honey look, in light and dark versions. The
   app follows the device's setting until a member picks one with the switch in
@@ -47,8 +59,6 @@ works today and what's planned.
 
 From the MVP scope, not built yet:
 
-- **Venues:** search for real venues in the top areas and shortlist those, not
-  just towns.
 - **Decision output:** a calendar invite (.ics) with each member's directions.
 - **Map:** each member's reachable area drawn on a map.
 - **Agent safeguards:** an audit log of tool calls and scripted evals, including
@@ -68,7 +78,7 @@ Wish list:
   their exact location on a map or only their ETA. Sharing is off by default,
   keeps only the latest position and stops on its own after the meetup. ETAs
   come from the same routing service as real driving times, counted to the venue
-  (or the town's center until venues ship), and positions go out over the live
+  (or the town's center for a town), and positions go out over the live
   updates channel.
 - **Mobile app for background location:** the web app can share location only
   while it's open on the phone, so sharing in the background needs a native app.
@@ -77,8 +87,8 @@ Wish list:
 - **Carpools:** pair up members whose routes overlap and suggest a pickup point.
 - **Leave-by times:** use traffic at the meetup hour to tell each member when to
   set off.
-- **Venue filters:** dog-friendly, kid-friendly, accessible or quiet, drawn from
-  members' check-ins.
+- **More venue filters:** kid-friendly, quiet or price, which the map data
+  doesn't carry yet.
 - **Repeat a meetup:** start the next one with the same group and settings in one
   tap.
 
@@ -86,10 +96,9 @@ From the design mockups, not built yet:
 
 - **Notifications:** an in-app list of what changed in your meetups.
 - **Meetup details:** a purpose, a date and a countdown to the day.
-- **Share shortlist:** send the current shortlist to the group from the towns
+- **Share shortlist:** send the current shortlist to the group from the venues
   screen.
-- **Sort and town menus:** sort the fairest towns and act on a town from its
-  card.
+- **Sort and venue menus:** sort the venues and act on one from its card.
 - **Profile menu:** a menu under the profile button in the header.
 
 ## How it works
@@ -163,6 +172,44 @@ worked back to anyone's home, and when the page falls back to straight-line
 estimates it uses the town too. Removing the address, or picking another town,
 clears the point and deletes cached trips from it. Without `GEOAPIFY_API_KEY`
 the option doesn't appear.
+
+### Venues
+
+On the venues step, Tiny Bee looks for real places with Geoapify's
+Places API (`server/places/venues.ts`), using the same `GEOAPIFY_API_KEY` and
+daily credits as drive times (1 credit per 20 places). A search looks within
+8 km of the three fairest areas, keeps places confirmed to suit everyone first,
+then scores the finalists on everyone's drive time the same way as the towns.
+It asks for 40 places per area (2 credits each) and shows 10 at a time, with
+each area getting an even share; "Show more places" adds 10 more, up to 40,
+without reshuffling the ones already shown. Each place is placed in its nearest town, and the winning venue settles the
+town. The Favor slider changes which towns are searched, and the page says where
+it looked. Each venue shows what the map lists: kind or cuisine, address,
+opening hours, website and features.
+
+OpenStreetMap has no ratings or prices, so with `GOOGLE_PLACES_API_KEY` set,
+each venue on screen (and each shortlisted venue that came from a search) also
+shows Google's short description (when Google has one), stars, review count,
+price level and price range, linked to Google Maps (`server/places/googleRatings.ts`). Each venue is looked up by name
+with Places API (New) Text Search, biased to its own point, and only a Google
+place within 250 m with a matching name counts. Google's terms don't allow
+caching any of this, so nothing is stored and the browser holds them only
+while they're on screen. Google bills each lookup (the description puts it
+in the Text Search Enterprise + Atmosphere tier), so each member gets 60 venue
+lookups a minute. The planner chat doesn't use them. Without the key, venues show no ratings.
+
+Each member's venue needs are kept in `member_venue_need` and only ever read for
+that member, or combined for the whole group. The search asks the map for the
+group's must-haves, drops places whose own details say no, and moves up places
+that have a nice-to-have. Map data often leaves these details out, so unknown is
+kept as unknown, never as a yes. The page shows only whether a place suits
+everyone's needs, and the viewer's own fit, never whose need it misses.
+
+Search results reach the browser as signed tokens (an HMAC keyed from
+`BETTER_AUTH_SECRET`, good for a day, tied to the meetup), so a member or an
+agent can't add a place with made-up details or coordinates. A place a member
+adds by name sits at its town's center with no details. Without
+`GEOAPIFY_API_KEY`, search is off and members can still add places by name.
 
 ### How the check-in stays private
 
@@ -294,9 +341,15 @@ CI fails if the schema and the migrations disagree.
    key sending access only. `EMAIL_FROM` changes the sender (default
    `tiny-bee <noreply@notify.billfugina.com>`).
 7. Optional: add `GEOAPIFY_API_KEY` for Production and Preview for real
-   driving times. Make a free Geoapify account and project, and copy the
-   project's API key. Without it, drive times are estimates from distance.
-8. Push a branch: Vercel builds a preview, the build migrates that preview's
+   driving times, address lookups and venue search. Make a free Geoapify
+   account and project, and copy the project's API key. Without it, drive times
+   are estimates from distance and venues can only be added by name.
+8. Optional: add `GOOGLE_PLACES_API_KEY` for Production and Preview to show
+   Google descriptions, stars and prices on venues. In Google Cloud, make a project, turn on
+   billing and **Places API (New)**, and create an API key restricted to that
+   API. Google bills each lookup after a monthly free allowance, so set a
+   daily request cap on the API's Quotas page.
+9. Push a branch: Vercel builds a preview, the build migrates that preview's
    Neon branch (`npm run vercel-build`), and the PR gets a link.
 
 ## Scripts

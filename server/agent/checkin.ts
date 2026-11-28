@@ -7,6 +7,7 @@ import type { Db } from '../db/client.js'
 import { checkinMessage, meetupMember } from '../db/schema.js'
 import { requireMember } from '../meetups/members.js'
 import { rows } from '../meetups/sql.js'
+import type { VenueTools } from '../places/configuredVenues.js'
 import type { TownDirectory } from '../places/directory.js'
 import type { ModelRequest, ModelResponse, PlannerConfig, PlannerModel } from './model.js'
 import { PLANNER_SYSTEM_PROMPT } from './prompt.js'
@@ -148,6 +149,8 @@ export async function sendCheckin(
   origin: string | null = null,
   /** Real drive times for the planner's fair-areas tool, or null for estimates. */
   travelTimes: TravelTimeProvider | null = null,
+  /** Venue search and its signing key, for the planner's venue tools. */
+  venues: VenueTools | null = null,
 ) {
   const { meetupId } = input
   await requireMember(db, meetupId, userId)
@@ -191,7 +194,7 @@ export async function sendCheckin(
     const messages: MessageParam[] = history.map((m) => ({ role: m.role, content: m.content }) as MessageParam)
     messages.push({ role: 'user', content: userContent })
 
-    const toolCtx = { db, towns, meetupId, userId, origin, travelTimes }
+    const toolCtx = { db, towns, meetupId, userId, origin, travelTimes, venues }
 
     for (let step = 0; ; step++) {
       if (step >= MAX_STEPS) throw plannerFailed('The planner took too many steps on that one.')

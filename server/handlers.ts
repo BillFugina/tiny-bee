@@ -10,6 +10,7 @@ import { appOrigin, env } from './env.js'
 import { ablyLiveUpdates, noLiveUpdates, type LiveUpdates } from './live/live.js'
 import { createMcpServer } from './mcp/server.js'
 import { configuredAddressSearch } from './places/configuredAddress.js'
+import { configuredVenues } from './places/configuredVenues.js'
 import { configuredTravelTimes } from './routing/configured.js'
 import { towns } from './places/towns.js'
 import { appRouter } from './routers/index.js'
@@ -51,6 +52,7 @@ export async function createContext(request: Request): Promise<Context> {
     email: configuredEmail(),
     travelTimes: configuredTravelTimes(lazyDb),
     addressSearch: configuredAddressSearch(),
+    venues: configuredVenues(),
   }
 }
 
@@ -142,6 +144,7 @@ export async function handleMcp(request: Request): Promise<Response> {
           origin: origin(),
           live: live(),
           travelTimes: configuredTravelTimes(lazyDb),
+          venues: configuredVenues(),
         })
         const transport = new WebStandardStreamableHTTPServerTransport({
           sessionIdGenerator: undefined,

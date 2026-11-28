@@ -50,9 +50,14 @@ export function useLiveMeetup(meetupId: string) {
           trpc.shortlist.pathKey(),
           trpc.vote.pathKey(),
           trpc.invites.list.pathKey(),
+          trpc.venues.shortlistTimes.pathKey(),
         ]) {
           void queryClient.invalidateQueries({ queryKey })
         }
+        // Messages don't say what changed, and another member's new must-have can
+        // change which venues show and which suit everyone. So an open venue
+        // search reruns too; searches nobody is looking at only go stale.
+        void queryClient.invalidateQueries({ queryKey: trpc.venues.search.pathKey(), refetchType: 'active' })
       }, REFRESH_DEBOUNCE_MS)
     }
 

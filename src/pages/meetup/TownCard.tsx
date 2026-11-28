@@ -18,6 +18,10 @@ export function TownCard(props: {
   listed?: boolean
   action?: ReactNode
   className?: string
+  /** A line under the name, like a venue's kind and town. */
+  subtitle?: ReactNode
+  /** Shown between the header and the drive times, like a venue's address. */
+  details?: ReactNode
 }) {
   const { area } = props
   return (
@@ -35,12 +39,14 @@ export function TownCard(props: {
           <h3 className="town-card__name">
             {props.title ?? (area.isMidpoint ? 'The halfway point (no town nearby)' : area.name)}
           </h3>
+          {props.subtitle ? <p className="town-card__sub">{props.subtitle}</p> : null}
           <p className="town-card__meta">
             <CarIcon size={14} />
             Longest {formatMinutes(area.longest)} • average {formatMinutes(area.average)}
           </p>
         </div>
       </header>
+      {props.details}
       <p className="town-card__label">Member drive times</p>
       <ul className="drive-chips">
         {area.times.map((t) => {

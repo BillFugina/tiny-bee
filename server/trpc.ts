@@ -7,6 +7,7 @@ import { afterResponse, type LiveUpdates } from './live/live.js'
 import type { Db } from './db/client.js'
 import type { EmailSender } from './email/email.js'
 import type { AddressSearch } from './places/address.js'
+import type { VenueTools } from './places/configuredVenues.js'
 import type { TownDirectory } from './places/directory.js'
 
 export interface SessionUser {
@@ -31,6 +32,8 @@ export interface Context {
   travelTimes?: TravelTimeProvider | null
   /** Address search for an optional exact start, or null/absent when it's off. */
   addressSearch?: AddressSearch | null
+  /** Venue search and the key that signs its results, or null/absent when off. */
+  venues?: VenueTools | null
 }
 
 const t = initTRPC.context<Context>().create({

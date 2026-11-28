@@ -1,9 +1,8 @@
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import { useState, type ReactNode } from 'react'
-import { CheckIcon, CompassIcon } from '../../components/icons'
+import { CompassIcon } from '../../components/icons'
 import { useTRPC } from '../../lib/trpc'
-import { AddToShortlist } from './AddToShortlist'
-import { TownCard, type Area } from './TownCard'
+import { VenueFinder } from './VenueFinder'
 
 const WEIGHTS = [0, 0.25, 0.5, 0.75, 1]
 const MIDDLE = [
@@ -18,7 +17,10 @@ function middleLabel(step: number) {
   return MIDDLE[step] ?? MIDDLE[0]!
 }
 
-/** The fairest towns for everyone's starting points, with the Favor slider. */
+/**
+ * Where to meet: the Favor slider picks which fair towns to look in, and the
+ * venues found there are what the group votes on.
+ */
 export function FairAreas({ meetupId, aside }: { meetupId: string; aside?: ReactNode }) {
   const trpc = useTRPC()
   const [step, setStep] = useState(0)
@@ -26,41 +28,17 @@ export function FairAreas({ meetupId, aside }: { meetupId: string; aside?: React
   const fair = useQuery(
     trpc.meetups.fairAreas.queryOptions({ meetupId, averageWeight }, { placeholderData: keepPreviousData }),
   )
-  const shortlist = useQuery(trpc.shortlist.list.queryOptions({ meetupId }))
-  const listed = new Set(shortlist.data?.items.map((i) => String(i.townId)))
-  const planning = shortlist.data?.phase === 'planning'
-  const full = !!shortlist.data && shortlist.data.items.length >= shortlist.data.max
 
-  const action = (area: Area) => {
-    if (!planning) return null
-    if (listed.has(area.id)) {
-      return (
-        <span className="town-card__added">
-          <CheckIcon size={16} />
-          On the shortlist
-        </span>
-      )
-    }
-    if (area.isMidpoint) return null
-    if (full) return <span className="muted small">The shortlist is full.</span>
-    return <AddToShortlist meetupId={meetupId} townId={Number(area.id)} />
-  }
-  const card = (area: Area) => (
-    <li key={area.id}>
-      <TownCard area={area} listed={listed.has(area.id)} action={action(area)} />
-    </li>
-  )
-
-  let list: ReactNode
+  let main: ReactNode
   if (fair.isPending) {
-    list = <p className="muted">Working it out…</p>
+    main = <p className="muted">Working it out…</p>
   } else if (!fair.data) {
-    list = <p className="error">{fair.error?.message ?? 'Could not load the fair areas.'}</p>
+    main = <p className="error">{fair.error?.message ?? 'Could not work out where to look.'}</p>
   } else if (fair.data.ready < 2) {
-    list = (
+    main = (
       <div className="empty-card">
         <p>
-          <strong>The fairest towns show up here.</strong>
+          <strong>Venues show up here.</strong>
         </p>
         <p className="muted">
           This needs at least two starting points.
@@ -69,16 +47,17 @@ export function FairAreas({ meetupId, aside }: { meetupId: string; aside?: React
       </div>
     )
   } else {
-    list = (
+    const towns = (fair.data.areas.length ? fair.data.areas : fair.data.closestMisses)
+      .filter((a) => !a.isMidpoint)
+      .map((a) => ({ id: a.id, name: a.name }))
+    main = (
       <>
-        {fair.data.areas.length ? (
-          <ol className="town-list">{fair.data.areas.map(card)}</ol>
-        ) : (
-          <>
-            <p>Nowhere fits everyone's drive limit. These come closest:</p>
-            <ol className="town-list">{fair.data.closestMisses.map(card)}</ol>
-          </>
-        )}
+        <VenueFinder
+          meetupId={meetupId}
+          averageWeight={averageWeight}
+          fairTowns={towns}
+          overLimit={!fair.data.areas.length}
+        />
         {fair.data.waitingOn.length ? (
           <p className="muted small">Not counted yet: {fair.data.waitingOn.join(', ')}.</p>
         ) : null}
@@ -105,7 +84,7 @@ export function FairAreas({ meetupId, aside }: { meetupId: string; aside?: React
             </span>
             <div>
               <h3 id="favor-title">Favor</h3>
-              <p className="muted small">Tune the recommendations to your group's priorities.</p>
+              <p className="muted small">Choose what fair means, and Tiny Bee looks for venues in those towns.</p>
             </div>
           </div>
           <div className="favor__scale favor__scale--top" aria-hidden="true">
@@ -130,18 +109,18 @@ export function FairAreas({ meetupId, aside }: { meetupId: string; aside?: React
         </section>
       ) : null}
       <div className={aside ? 'fair__grid' : undefined}>
-        <section className="fair__list" aria-labelledby="fair-title">
+        <section className="fair__list" aria-labelledby="venues-title">
           <div className="section-head">
             <div>
               <p className="kicker">
                 {ready >= 2 ? `Based on ${ready} starting points` : 'Waiting on starting points'}
               </p>
-              <h3 id="fair-title" className="section-title">
-                Fairest towns
+              <h3 id="venues-title" className="section-title">
+                Venues
               </h3>
             </div>
           </div>
-          {list}
+          {main}
         </section>
         {aside}
       </div>
