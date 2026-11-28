@@ -253,7 +253,8 @@ describe.skipIf(!url)('venues against Postgres', () => {
       expect(JSON.stringify(v)).not.toContain('vegetarian')
     }
     // Searching asked the map once per fair area, all at once.
-    expect(result.searchedAreas.length).toBe(calls.length)
+    expect(result.searchedAreas.length + (result.nearHalfway ? 1 : 0)).toBe(calls.length)
+    expect(result.searchedAreas).not.toContain('Midpoint')
 
     const first = result.venues[0]!
     const added = await as(me).venues.add({ meetupId, venueToken: first.token, note: 'Big tables' })
