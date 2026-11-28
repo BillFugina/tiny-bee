@@ -27,7 +27,8 @@ export function FairAreas({ meetupId, aside }: { meetupId: string; aside?: React
     trpc.meetups.fairAreas.queryOptions({ meetupId, averageWeight }, { placeholderData: keepPreviousData }),
   )
   const shortlist = useQuery(trpc.shortlist.list.queryOptions({ meetupId }))
-  const listed = new Set(shortlist.data?.items.map((i) => String(i.townId)))
+  const listed = new Set(shortlist.data?.items.filter((i) => i.kind === 'town').map((i) => String(i.townId)))
+  const holdsVenues = shortlist.data?.kind === 'venue'
   const planning = shortlist.data?.phase === 'planning'
   const full = !!shortlist.data && shortlist.data.items.length >= shortlist.data.max
 
@@ -41,7 +42,7 @@ export function FairAreas({ meetupId, aside }: { meetupId: string; aside?: React
         </span>
       )
     }
-    if (area.isMidpoint) return null
+    if (area.isMidpoint || holdsVenues) return null
     if (full) return <span className="muted small">The shortlist is full.</span>
     return <AddToShortlist meetupId={meetupId} townId={Number(area.id)} />
   }

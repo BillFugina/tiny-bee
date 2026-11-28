@@ -236,14 +236,56 @@ export async function fairAreas(
   travelTimes?: TravelTimeProvider | null,
 ) {
   await requireMember(db, input.meetupId, userId)
+  const computed = await computeFairAreas(db, towns, input, travelTimes)
+  const { members, ready, waitingOn } = computed
+  const names = new Map(members.map((m) => [m.userId, m.name]))
+
+  if (!computed.result) {
+    return { estimated: true, ready: ready.length, waitingOn, areas: [], closestMisses: [] }
+  }
+  const { result, estimated } = computed
+
+  const present = (area: FairAreas['areas'][number]) => ({
+    id: area.candidate.id,
+    name: area.candidate.name,
+    isMidpoint: area.candidate.source === 'median',
+    lat: area.candidate.lat,
+    lng: area.candidate.lng,
+    longest: Math.round(area.longest),
+    average: Math.round(area.average),
+    overLimitCount: area.overLimitCount,
+    times: area.times.map((t) => ({
+      name: names.get(t.memberId) ?? 'Someone',
+      isMe: t.memberId === userId,
+      minutes: Math.round(t.minutes),
+      maxMinutes: t.maxMinutes,
+    })),
+  })
+
+  return {
+    estimated,
+    ready: ready.length,
+    waitingOn,
+    areas: result.areas.slice(0, AREAS_SHOWN).map(present),
+    closestMisses: result.areas.length === 0 ? result.overLimit.slice(0, 3).map(present) : [],
+  }
+}
+
+/**
+ * The ranked areas for a meetup, and the people and routes behind them. Callers
+ * check membership first. result is undefined until two members have a start.
+ */
+export async function computeFairAreas(
+  db: Db,
+  towns: TownDirectory,
+  input: { meetupId: string; averageWeight: number },
+  travelTimes?: TravelTimeProvider | null,
+) {
   const members = await listMembers(db, input.meetupId)
   const ready = members.filter(hasStart)
   const waitingOn = members.filter((m) => !hasStart(m)).map((m) => m.name)
-  const names = new Map(members.map((m) => [m.userId, m.name]))
-
-  if (ready.length < 2) {
-    return { estimated: true, ready: ready.length, waitingOn, areas: [], closestMisses: [] }
-  }
+  if (ready.length < 2)
+    return { members, ready, waitingOn, travelers: [], withExact: [], result: undefined, estimated: true }
 
   // Everyone's town shapes the candidates; an exact start only changes real drive times.
   const travelers: Traveler[] = ready.map((m) => ({
@@ -278,29 +320,5 @@ export async function fairAreas(
   // Estimates come from straight-line distance, which would let others work an exact
   // start back from the minutes shown, so they always start from the town.
   result ??= await find(estimatedTravelTimes(), travelers)
-
-  const present = (area: FairAreas['areas'][number]) => ({
-    id: area.candidate.id,
-    name: area.candidate.name,
-    isMidpoint: area.candidate.source === 'median',
-    lat: area.candidate.lat,
-    lng: area.candidate.lng,
-    longest: Math.round(area.longest),
-    average: Math.round(area.average),
-    overLimitCount: area.overLimitCount,
-    times: area.times.map((t) => ({
-      name: names.get(t.memberId) ?? 'Someone',
-      isMe: t.memberId === userId,
-      minutes: Math.round(t.minutes),
-      maxMinutes: t.maxMinutes,
-    })),
-  })
-
-  return {
-    estimated,
-    ready: ready.length,
-    waitingOn,
-    areas: result.areas.slice(0, AREAS_SHOWN).map(present),
-    closestMisses: result.areas.length === 0 ? result.overLimit.slice(0, 3).map(present) : [],
-  }
+  return { members, ready, waitingOn, travelers, withExact, result, estimated }
 }

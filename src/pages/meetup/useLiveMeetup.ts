@@ -50,6 +50,7 @@ export function useLiveMeetup(meetupId: string) {
           trpc.shortlist.pathKey(),
           trpc.vote.pathKey(),
           trpc.invites.list.pathKey(),
+          trpc.venues.shortlistTimes.pathKey(),
         ]) {
           void queryClient.invalidateQueries({ queryKey })
         }

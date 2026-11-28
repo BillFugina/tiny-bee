@@ -2,13 +2,24 @@ import type Anthropic from '@anthropic-ai/sdk'
 import { TRPCError } from '@trpc/server'
 import { and, asc, count, eq } from 'drizzle-orm'
 import { z } from 'zod'
-import { DRIVE_LIMIT, PLAN_STEP_TARGETS, shortlistNoteField } from '../../shared/schemas.js'
+import {
+  DRIVE_LIMIT,
+  PLAN_STEP_TARGETS,
+  shortlistNoteField,
+  venueNameField,
+  venueNeedsField,
+  venueTokenField,
+  VENUE_KINDS,
+} from '../../shared/schemas.js'
 import type { TravelTimeProvider } from '../../domain/index.js'
 import type { Db } from '../db/client.js'
 import { memberConstraint } from '../db/schema.js'
 import { fairAreas, getMeetup, setMyStart } from '../meetups/meetups.js'
+import { myVenueNeeds, setMyVenueNeeds } from '../meetups/needs.js'
 import { addItem, viewShortlist } from '../meetups/shortlist.js'
+import { addOwnVenue, addVenue, findVenue, searchVenues } from '../meetups/venues.js'
 import { voteStatus } from '../meetups/vote.js'
+import type { VenueTools } from '../places/configuredVenues.js'
 import { townLabel, type TownDirectory } from '../places/directory.js'
 
 /**
@@ -25,6 +36,8 @@ export interface ToolContext {
   origin?: string | null
   /** Real drive times, or null/absent to use estimates. */
   travelTimes?: TravelTimeProvider | null
+  /** Venue search and the key for its tokens, or null when switched off. */
+  venues?: VenueTools | null
 }
 
 /** Most private notes a member can keep, so one chat can't grow without end. */
@@ -54,7 +67,7 @@ export function listConstraints(db: Db, meetupId: string, userId: string) {
 export const plannerTools = {
   get_meetup: tool({
     description:
-      "The meetup's title and phase, this member's own start, drive limit and private notes, and who else is in the group (names and starting towns only).",
+      "The meetup's title and phase, this member's own start, drive limit, private notes and venue needs, and who else is in the group (names and starting towns only).",
     input: noInput,
     async run(ctx) {
       const meetup = await getMeetup(ctx.db, ctx.meetupId, ctx.userId)
@@ -68,6 +81,7 @@ export const plannerTools = {
           start: me.start?.label ?? null,
           maxMinutes: me.maxMinutes,
           privateNotes: await listConstraints(ctx.db, ctx.meetupId, ctx.userId),
+          venueNeeds: await myVenueNeeds(ctx.db, ctx.meetupId, ctx.userId),
         },
         // Others by name and town only. Their limits and notes are theirs.
         others: meetup.members
@@ -200,19 +214,34 @@ export const plannerTools = {
   }),
 
   get_shortlist: tool({
-    description: 'The places on the shortlist the group will vote on, with notes and who added them.',
+    description:
+      "The places on the shortlist the group will vote on, with notes and who added them. A shortlist holds towns or venues, never both. For a venue, suitsEveryone is true when the map confirms every member's private needs, and fitsMe is checked against this member's own needs only.",
     input: noInput,
     async run(ctx) {
       const list = await viewShortlist(ctx.db, ctx.meetupId, ctx.userId)
       return {
         phase: list.phase,
         max: list.max,
+        kind: list.kind,
         items: list.items.map((i) => ({
           itemId: i.id,
+          kind: i.kind,
           townId: i.townId,
           label: i.label,
           note: i.note,
           addedBy: i.addedBy,
+          ...(i.venue
+            ? {
+                venue: {
+                  name: i.venue.name,
+                  town: i.venue.town,
+                  address: i.venue.address,
+                  category: i.venue.category,
+                  suitsEveryone: i.venue.suitsEveryone,
+                  fitsMe: i.venue.fitsMe,
+                },
+              }
+            : {}),
         })),
       }
     },
@@ -220,12 +249,102 @@ export const plannerTools = {
 
   add_to_shortlist: tool({
     description:
-      'Add a town to the shortlist everyone sees. Only when this member asked for it or said yes when you offered.',
+      'Add a town to the shortlist everyone sees. Only when this member asked for it or said yes when you offered. Not when the shortlist already holds venues: add a venue instead.',
     input: z.strictObject({
       townId: z.number().int().positive().describe('From search_towns or get_fair_areas'),
       note: shortlistNoteField.optional(),
     }),
     run: (ctx, input) => addItem(ctx.db, ctx.towns, { meetupId: ctx.meetupId, ...input }, ctx.userId),
+  }),
+
+  set_venue_needs: tool({
+    description:
+      "Replace this member's private venue needs, like vegetarian options or wheelchair access. 'must' leaves out places the map says lack it; 'nice' moves places that have it up the list. Nobody else ever sees whose need it is. Pass the whole list each time; an empty list clears it.",
+    input: z.strictObject({ needs: venueNeedsField }),
+    run: (ctx, { needs }) => setMyVenueNeeds(ctx.db, { meetupId: ctx.meetupId, needs }, ctx.userId),
+  }),
+
+  search_venues: tool({
+    description:
+      "Real places of one kind (restaurants, bars and pubs, cafés, or things to do like cinemas, bowling and museums) in the fairest few towns, with each person's drive time. Everyone's private must-haves filter the list quietly and nice-to-haves move places up. Each result has a venueToken for add_venue, good for a day. Each search uses part of a small daily allowance, so search once per kind and reuse the results.",
+    input: z.strictObject({
+      kind: z.enum(VENUE_KINDS),
+      averageWeight: z
+        .number()
+        .min(0)
+        .max(1)
+        .optional()
+        .describe('0 (default) ranks by the longest single trip, 1 by the average'),
+    }),
+    async run(ctx, { kind, averageWeight }) {
+      const result = await searchVenues(
+        ctx.db,
+        ctx.towns,
+        ctx.venues,
+        ctx.travelTimes,
+        { meetupId: ctx.meetupId, kind, averageWeight: averageWeight ?? 0 },
+        ctx.userId,
+      )
+      return {
+        estimated: result.estimated,
+        searchedTowns: result.searchedAreas,
+        venues: result.venues.map((v) => ({
+          venueToken: v.token,
+          name: v.name,
+          category: v.category,
+          town: v.town,
+          address: v.address,
+          longestMinutes: v.longest,
+          averageMinutes: v.average,
+          peopleOverTheirLimit: v.overLimitCount,
+          times: v.times.map((t) => ({
+            name: t.isMe ? `${t.name} (you)` : t.name,
+            minutes: t.minutes,
+            ...(t.isMe ? { myLimit: t.maxMinutes } : {}),
+          })),
+          suitsEveryone: v.suitsEveryone,
+          fitsMe: v.fitsMe,
+          onShortlist: v.onShortlist,
+        })),
+      }
+    },
+  }),
+
+  find_venue: tool({
+    description:
+      'Look up a place by name near one town, for a member who wants to add somewhere they know. Returns matches with a venueToken for add_venue.',
+    input: z.strictObject({
+      name: z.string().trim().min(3).max(80).describe('The place name, like "Blue Plate Diner"'),
+      townId: z.number().int().positive().describe('From search_towns or get_fair_areas'),
+    }),
+    async run(ctx, input) {
+      const found = await findVenue(ctx.db, ctx.towns, ctx.venues, { meetupId: ctx.meetupId, ...input }, ctx.userId)
+      return found.map((v) => ({
+        venueToken: v.token,
+        name: v.name,
+        category: v.category,
+        town: v.town,
+        address: v.address,
+      }))
+    },
+  }),
+
+  add_venue: tool({
+    description:
+      'Add a venue from search_venues or find_venue to the shortlist everyone sees. Only when this member asked for it or said yes when you offered.',
+    input: z.strictObject({ venueToken: venueTokenField, note: shortlistNoteField.optional() }),
+    run: (ctx, input) => addVenue(ctx.db, ctx.towns, ctx.venues, { meetupId: ctx.meetupId, ...input }, ctx.userId),
+  }),
+
+  add_own_venue: tool({
+    description:
+      "Add a place by name when find_venue can't find it. It goes on the shortlist in that town with no map details, so it may show as not suiting everyone. Only when this member asked for it or said yes.",
+    input: z.strictObject({
+      name: venueNameField,
+      townId: z.number().int().positive().describe('From search_towns or get_fair_areas'),
+      note: shortlistNoteField.optional(),
+    }),
+    run: (ctx, input) => addOwnVenue(ctx.db, ctx.towns, { meetupId: ctx.meetupId, ...input }, ctx.userId),
   }),
 
   get_vote_status: tool({

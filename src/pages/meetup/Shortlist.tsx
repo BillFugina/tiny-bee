@@ -12,7 +12,7 @@ export function Shortlist({ meetupId }: { meetupId: string }) {
   if (!shortlist.data) {
     return shortlist.error ? <p className="error">{shortlist.error.message}</p> : null
   }
-  const { items, max, phase } = shortlist.data
+  const { items, max, phase, kind } = shortlist.data
   return (
     <section className="card shortlist" aria-labelledby="shortlist-title">
       <header className="shortlist__head">
@@ -20,14 +20,16 @@ export function Shortlist({ meetupId }: { meetupId: string }) {
           <h3 id="shortlist-title">
             Shortlist <span className="count-pill">{items.length}</span>
           </h3>
-          <p className="muted small">Towns the group is considering</p>
+          <p className="muted small">
+            {kind === 'venue' ? 'Venues the group is considering' : 'Towns or venues the group is considering'}
+          </p>
         </div>
         <span className="shortlist__icon" aria-hidden="true">
           <UsersIcon size={18} />
         </span>
       </header>
       {items.length === 0 ? (
-        <p className="shortlist__empty">Nothing yet. Add towns from the fairest list.</p>
+        <p className="shortlist__empty">Nothing yet. Add towns from the fairest list, or venues found in them.</p>
       ) : (
         <ul className="shortlist__items">
           {items.map((item) => (
@@ -36,7 +38,13 @@ export function Shortlist({ meetupId }: { meetupId: string }) {
                 <MapPinIcon size={16} />
               </span>
               <span className="shortlist__text">
-                <strong>{item.label}</strong>
+                <strong>{item.venue ? item.venue.name : item.label}</strong>
+                {item.venue ? (
+                  <span className="muted small">
+                    {[item.venue.category, item.venue.town].filter(Boolean).join(' · ')}
+                    {item.venue.suitsEveryone ? '' : ' · may not suit everyone'}
+                  </span>
+                ) : null}
                 <span className="muted small">Added by {item.addedBy}</span>
                 {item.note ? <span className="shortlist__note">{item.note}</span> : null}
               </span>
@@ -58,6 +66,11 @@ export function Shortlist({ meetupId }: { meetupId: string }) {
       {phase === 'planning' ? (
         <p className="muted small">
           {items.length} of {max} places.
+          {kind === 'venue'
+            ? ' The winning venue settles the town.'
+            : kind === 'town'
+              ? ' A shortlist holds towns or venues, not both.'
+              : ''}
         </p>
       ) : null}
       {remove.error ? <span className="error">{remove.error.message}</span> : null}

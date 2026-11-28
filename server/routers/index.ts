@@ -6,6 +6,7 @@ import { liveRouter } from './live.js'
 import { meetupsRouter } from './meetups.js'
 import { placesRouter } from './places.js'
 import { shortlistRouter } from './shortlist.js'
+import { venuesRouter } from './venues.js'
 import { voteRouter } from './vote.js'
 
 export const appRouter = router({
@@ -19,6 +20,7 @@ export const appRouter = router({
   meetups: meetupsRouter,
   places: placesRouter,
   shortlist: shortlistRouter,
+  venues: venuesRouter,
   vote: voteRouter,
 })
 

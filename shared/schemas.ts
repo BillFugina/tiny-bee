@@ -101,3 +101,83 @@ export const inviteEmailsField = z
 
 export const sendInvitesInput = meetupIdInput.extend({ emails: inviteEmailsField })
 export type SendInvitesInput = z.infer<typeof sendInvitesInput>
+
+// ---------------------------------------------------------------------------
+// Venues: real places in the fairest towns, voted on instead of the towns.
+// ---------------------------------------------------------------------------
+
+/**
+ * Needs a member can have for a venue. Each one is private to that member: a
+ * must-have quietly filters what the group is shown, a nice-to-have only moves
+ * places up the list. Nobody else sees who needs what.
+ */
+export const VENUE_NEEDS = [
+  'vegetarian',
+  'vegan',
+  'gluten_free',
+  'halal',
+  'kosher',
+  'wheelchair',
+  'dogs',
+  'outdoor_seating',
+] as const
+export type VenueNeed = (typeof VENUE_NEEDS)[number]
+
+export const VENUE_NEED_LABEL: Record<VenueNeed, string> = {
+  vegetarian: 'Vegetarian options',
+  vegan: 'Vegan options',
+  gluten_free: 'Gluten-free options',
+  halal: 'Halal',
+  kosher: 'Kosher',
+  wheelchair: 'Wheelchair access',
+  dogs: 'Dogs welcome',
+  outdoor_seating: 'Outdoor seating',
+}
+
+export const NEED_STRENGTHS = ['must', 'nice'] as const
+export type NeedStrength = (typeof NEED_STRENGTHS)[number]
+
+export const venueNeedsField = z
+  .array(z.object({ need: z.enum(VENUE_NEEDS), strength: z.enum(NEED_STRENGTHS) }))
+  .max(VENUE_NEEDS.length)
+  .refine((needs) => new Set(needs.map((n) => n.need)).size === needs.length, 'Each need can be listed once')
+
+export const setVenueNeedsInput = meetupIdInput.extend({ needs: venueNeedsField })
+
+/** The kinds of venue the group can search for. */
+export const VENUE_KINDS = ['restaurant', 'bar', 'cafe', 'activity'] as const
+export type VenueKind = (typeof VENUE_KINDS)[number]
+
+export const VENUE_KIND_LABEL: Record<VenueKind, string> = {
+  restaurant: 'Restaurants',
+  bar: 'Bars and pubs',
+  cafe: 'Cafés',
+  activity: 'Things to do',
+}
+
+export const venueSearchInput = meetupIdInput.extend({
+  kind: z.enum(VENUE_KINDS),
+  averageWeight: z.number().min(0).max(1).default(0),
+})
+
+/** A venue from a search, as the signed token the search handed out. */
+export const venueTokenField = z.string().min(10).max(4000)
+
+export const addVenueInput = meetupIdInput.extend({
+  venueToken: venueTokenField,
+  note: shortlistNoteField.optional(),
+})
+
+export const venueNameField = z.string().trim().min(2, 'Give the place a name').max(120)
+
+/** A venue a member names themselves, in one of the towns. */
+export const addOwnVenueInput = meetupIdInput.extend({
+  name: venueNameField,
+  townId: z.number().int().positive('Pick a town'),
+  note: shortlistNoteField.optional(),
+})
+
+export const findVenueInput = meetupIdInput.extend({
+  name: z.string().trim().min(3).max(80),
+  townId: z.number().int().positive(),
+})

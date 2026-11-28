@@ -26,7 +26,17 @@ works today and what's planned.
   search, so their drive times start from home instead of the town's center.
   Only a point rounded to about 100 m is kept, never the address, and nobody
   else sees it. See [Exact addresses](#exact-addresses).
-- **Shortlist:** members add towns from the ranked list, with notes.
+- **Venues:** search real restaurants, bars and pubs, cafés and things to do
+  (cinemas, bowling, escape rooms, museums and more) in the fairest towns, each
+  with every member's drive time, and shortlist those. One vote then settles
+  the place and the town. Members can also add a place they know by name. See
+  [Venues](#venues).
+- **Private venue needs:** each member marks needs like vegetarian options or
+  wheelchair access as a must-have or a nice-to-have. Must-haves quietly leave
+  out places the map says lack them, nice-to-haves move places up, and nobody
+  sees whose need it is.
+- **Shortlist:** members add towns from the ranked list, or venues, with notes.
+  A shortlist holds towns or venues, not both.
 - **Vote:** anonymous ranked-choice (instant-runoff) with an optional deadline.
   Every member ranks the whole shortlist, by dragging or with arrows. Members
   see turnout, not choices, and everyone sees the result when it closes.
@@ -47,8 +57,6 @@ works today and what's planned.
 
 From the MVP scope, not built yet:
 
-- **Venues:** search for real venues in the top areas and shortlist those, not
-  just towns.
 - **Decision output:** a calendar invite (.ics) with each member's directions.
 - **Map:** each member's reachable area drawn on a map.
 - **Agent safeguards:** an audit log of tool calls and scripted evals, including
@@ -68,7 +76,7 @@ Wish list:
   their exact location on a map or only their ETA. Sharing is off by default,
   keeps only the latest position and stops on its own after the meetup. ETAs
   come from the same routing service as real driving times, counted to the venue
-  (or the town's center until venues ship), and positions go out over the live
+  (or the town's center for a town), and positions go out over the live
   updates channel.
 - **Mobile app for background location:** the web app can share location only
   while it's open on the phone, so sharing in the background needs a native app.
@@ -77,8 +85,8 @@ Wish list:
 - **Carpools:** pair up members whose routes overlap and suggest a pickup point.
 - **Leave-by times:** use traffic at the meetup hour to tell each member when to
   set off.
-- **Venue filters:** dog-friendly, kid-friendly, accessible or quiet, drawn from
-  members' check-ins.
+- **More venue filters:** kid-friendly, quiet or price, which the map data
+  doesn't carry yet.
 - **Repeat a meetup:** start the next one with the same group and settings in one
   tap.
 
@@ -163,6 +171,29 @@ worked back to anyone's home, and when the page falls back to straight-line
 estimates it uses the town too. Removing the address, or picking another town,
 clears the point and deletes cached trips from it. Without `GEOAPIFY_API_KEY`
 the option doesn't appear.
+
+### Venues
+
+On the fairest towns step, "Find a venue" looks for real places with Geoapify's
+Places API (`server/places/venues.ts`), using the same `GEOAPIFY_API_KEY` and
+daily credits as drive times (1 credit per 20 places). A search looks within
+8 km of the three fairest areas, keeps places confirmed to suit everyone first,
+then scores the finalists on everyone's drive time the same way as the towns.
+Each place is placed in its nearest town, and the winning venue settles the
+town.
+
+Each member's venue needs are kept in `member_venue_need` and only ever read for
+that member, or combined for the whole group. The search asks the map for the
+group's must-haves, drops places whose own details say no, and moves up places
+that have a nice-to-have. Map data often leaves these details out, so unknown is
+kept as unknown, never as a yes. The page shows only whether a place suits
+everyone's needs, and the viewer's own fit, never whose need it misses.
+
+Search results reach the browser as signed tokens (an HMAC keyed from
+`BETTER_AUTH_SECRET`, good for a day, tied to the meetup), so a member or an
+agent can't add a place with made-up details or coordinates. A place a member
+adds by name sits at its town's center with no details. Without
+`GEOAPIFY_API_KEY`, search is off and members can still add places by name.
 
 ### How the check-in stays private
 
@@ -294,8 +325,9 @@ CI fails if the schema and the migrations disagree.
    key sending access only. `EMAIL_FROM` changes the sender (default
    `tiny-bee <noreply@notify.billfugina.com>`).
 7. Optional: add `GEOAPIFY_API_KEY` for Production and Preview for real
-   driving times. Make a free Geoapify account and project, and copy the
-   project's API key. Without it, drive times are estimates from distance.
+   driving times, address lookups and venue search. Make a free Geoapify
+   account and project, and copy the project's API key. Without it, drive times
+   are estimates from distance and venues can only be added by name.
 8. Push a branch: Vercel builds a preview, the build migrates that preview's
    Neon branch (`npm run vercel-build`), and the PR gets a link.
 
