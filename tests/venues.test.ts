@@ -17,6 +17,7 @@ import {
   type FoundVenue,
   type VenueSearch,
 } from '../server/places/venues.js'
+import { spreadAcrossAreas } from '../server/meetups/venues.js'
 import { appRouter } from '../server/routers/index.js'
 import { createCallerFactory, type SessionUser } from '../server/trpc.js'
 import { fixtureTowns } from './fixtures/towns.js'
@@ -44,6 +45,16 @@ describe('venue needs', () => {
       needs,
     )
     expect(ranked.map((v) => v.id)).toEqual(['veg-patio', 'veg', 'unknown-close'])
+  })
+})
+
+describe('spreading venues across areas', () => {
+  it('gives each area a fair share in ranked order, and passes unused shares on', () => {
+    const ranked = [0, 0, 0, 0, 0, 1, 1, 2].map((from, i) => ({ from, i }))
+    expect(spreadAcrossAreas(ranked, 6).map((v) => v.i)).toEqual([0, 1, 2, 5, 6, 7])
+    const lopsided = [0, 0, 0, 0, 0, 1].map((from, i) => ({ from, i }))
+    expect(spreadAcrossAreas(lopsided, 4).map((v) => v.i)).toEqual([0, 1, 2, 5])
+    expect(spreadAcrossAreas([], 4)).toEqual([])
   })
 })
 
@@ -276,6 +287,37 @@ describe.skipIf(!url)('venues against Postgres', () => {
     await expect(as(me).venues.add({ meetupId, venueToken: `${first.token}x` })).rejects.toMatchObject({
       code: 'BAD_REQUEST',
     })
+  })
+
+  it('shows places from every area it searched, not only the fairest one', async () => {
+    const meetupId = await meetupWithStarts('Spread out')
+    const centers = new Set<string>()
+    const many: VenueSearch = {
+      async near({ center }) {
+        centers.add(`${center.lat},${center.lng}`)
+        return Array.from({ length: 10 }, (_, i) => ({
+          placeId: `p${i}@${center.lat},${center.lng}`,
+          name: `Place ${i} at ${center.lat},${center.lng}`,
+          address: null,
+          category: 'Restaurant',
+          facts: {},
+          website: null,
+          hours: null,
+          lat: center.lat + i * 0.001,
+          lng: center.lng,
+        }))
+      },
+      async byName() {
+        return []
+      },
+    }
+    const result = await as(me, { search: many, ratings: null, secret: 'test-secret' }).venues.search({
+      meetupId,
+      kind: 'restaurant',
+    })
+    expect(centers.size).toBeGreaterThan(1)
+    const shown = new Set(result.venues.map((v) => v.name.split(' at ')[1]))
+    expect(shown.size).toBe(centers.size)
   })
 
   it('lets a member add their own place, which may not suit everyone when someone has a must-have', async () => {

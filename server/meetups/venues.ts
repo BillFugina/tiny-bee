@@ -116,7 +116,9 @@ export async function searchVenues(
           }),
         ),
       )
-      return perArea.flat()
+      // Each place remembers which area's search found it, so every area gets
+      // a share of the list (see the quotas below).
+      return perArea.flatMap((venues, area) => venues.map((venue) => ({ venue, area })))
     } catch (error) {
       console.error('[venues] search failed:', error)
       throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR', message: "Venue search isn't working right now." })
@@ -128,9 +130,9 @@ export async function searchVenues(
   // details each place does list decide.
   if (conditions.length && found.length < ENOUGH_FILTERED) found = dedupe([...found, ...(await lookIn([]))])
 
-  const placed = found.flatMap((venue) => {
+  const placed = found.flatMap(({ venue, area }) => {
     const town = nearestTown(towns, venue)
-    return town ? [{ venue, town, fits: fit(venue.facts, group.must) }] : []
+    return town ? [{ venue, area, town, fits: fit(venue.facts, group.must) }] : []
   })
   const usable = placed.filter((p) => p.fits !== 'no')
   const asCandidate = (p: (typeof usable)[number]): Candidate => ({
@@ -140,34 +142,59 @@ export async function searchVenues(
     lng: p.venue.lng,
     source: 'place',
   })
-  // Estimates pick who gets real drive times. Places confirmed to suit everyone
-  // get first claim on the slots, so a closer place with unknown details can't
-  // crowd them out.
+  // Estimates pick who gets real drive times, within each area, so the fairest
+  // area's places can't take every slot. Places confirmed to suit everyone get
+  // first claim on an area's slots, so a closer place with unknown details
+  // can't crowd them out. Slots an area can't fill go to the others.
   const prune = (list: typeof usable, keep: number) =>
     list.length && keep > 0
       ? pruneCandidates(computed.travelers, list.map(asCandidate), { averageWeight: input.averageWeight, keep })
       : []
-  const confirmed = prune(
-    usable.filter((p) => p.fits === 'yes'),
-    VENUES_SHOWN,
-  )
+  const pickForArea = (inArea: typeof usable, keep: number) => {
+    const confirmed = prune(
+      inArea.filter((p) => p.fits === 'yes'),
+      keep,
+    )
+    return [
+      ...confirmed,
+      ...prune(
+        inArea.filter((p) => p.fits === 'unknown'),
+        keep - confirmed.length,
+      ),
+    ]
+  }
+  const byArea = areas.map((_, i) => usable.filter((p) => p.area === i))
+  const timeQuota = Math.ceil(REAL_TIMES_FOR / Math.max(1, byArea.filter((list) => list.length).length))
+  const firstPick = byArea.map((inArea) => pickForArea(inArea, timeQuota))
+  const picked = new Set(firstPick.flat().map((c) => c.id))
+  const spare = REAL_TIMES_FOR - picked.size
   const finalists = [
-    ...confirmed,
-    ...prune(
-      usable.filter((p) => p.fits === 'unknown'),
-      REAL_TIMES_FOR - confirmed.length,
-    ),
-  ]
+    ...firstPick.flat(),
+    ...(spare > 0
+      ? pickForArea(
+          usable.filter((p) => !picked.has(p.venue.placeId)),
+          spare,
+        )
+      : []),
+  ].slice(0, REAL_TIMES_FOR)
   const { scored, estimated } = await scoreWithTimes(computed, finalists, travelTimes, input.averageWeight)
 
   const byId = new Map(usable.map((p) => [p.venue.placeId, p]))
   const names = new Map(computed.members.map((m) => [m.userId, m.name]))
   const myMust = mine.filter((n) => n.strength === 'must').map((n) => n.need)
   const listedPlaces = new Set(listed.map((i) => i.venuePlaceId).filter(Boolean))
-  const ranked = rankVenues(
-    scored.map((area) => ({ area, facts: byId.get(area.candidate.id)!.venue.facts, score: area.score })),
-    group,
-  ).slice(0, VENUES_SHOWN)
+  const ranked = spreadAcrossAreas(
+    rankVenues(
+      scored.map((area) => ({
+        area,
+        from: byId.get(area.candidate.id)!.area,
+        facts: byId.get(area.candidate.id)!.venue.facts,
+        score: area.score,
+      })),
+      group,
+    ),
+    VENUES_SHOWN,
+  )
 
   return {
     ready: computed.ready.length,
@@ -243,9 +270,36 @@ function pickAreas(result: FairAreas) {
   }))
 }
 
-function dedupe(venues: FoundVenue[]): FoundVenue[] {
+function dedupe<T extends { venue: FoundVenue }>(found: T[]): T[] {
   const seen = new Set<string>()
-  return venues.filter((v) => (seen.has(v.placeId) ? false : (seen.add(v.placeId), true)))
+  return found.filter(({ venue }) => (seen.has(venue.placeId) ? false : (seen.add(venue.placeId), true)))
+}
+
+/**
+ * The best `count` venues, in ranked order, with each searched area holding an
+ * even share of the places when it has them. Without this the fairest area's
+ * places fill the whole list, since they're the closest for everyone. Shares
+ * an area can't fill go to the next best places from anywhere.
+ */
+export function spreadAcrossAreas<V extends { from: number }>(ranked: readonly V[], count: number): V[] {
+  const areas = new Set(ranked.map((v) => v.from)).size
+  if (!areas) return []
+  const share = Math.ceil(count / areas)
+  const taken = new Map<number, number>()
+  const keep = new Set<V>()
+  for (const v of ranked) {
+    if (keep.size >= count) break
+    const n = taken.get(v.from) ?? 0
+    if (n < share) {
+      keep.add(v)
+      taken.set(v.from, n + 1)
+    }
+  }
+  for (const v of ranked) {
+    if (keep.size >= count) break
+    keep.add(v)
+  }
+  return ranked.filter((v) => keep.has(v))
 }
 
 /**
@@ -299,7 +353,7 @@ export async function findVenue(
     console.error('[venues] name lookup failed:', error)
     throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR', message: "Venue search isn't working right now." })
   }
-  return dedupe(found).flatMap((venue) => {
+  return dedupe(found.map((venue) => ({ venue }))).flatMap(({ venue }) => {
     const near = nearestTown(towns, venue)
     if (!near) return []
     return [
