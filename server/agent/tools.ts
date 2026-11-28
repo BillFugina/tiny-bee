@@ -19,6 +19,7 @@ import { myVenueNeeds, setMyVenueNeeds } from '../meetups/needs.js'
 import { addItem, viewShortlist } from '../meetups/shortlist.js'
 import { addOwnVenue, addVenue, findVenue, searchVenues } from '../meetups/venues.js'
 import { voteStatus } from '../meetups/vote.js'
+import { configuredAddressSearch } from '../places/configuredAddress.js'
 import type { VenueTools } from '../places/configuredVenues.js'
 import { townLabel, type TownDirectory } from '../places/directory.js'
 
@@ -36,6 +37,8 @@ export interface ToolContext {
   origin?: string | null
   /** Real drive times, or null/absent to use estimates. */
   travelTimes?: TravelTimeProvider | null
+  /** Whether the exact-address option is on; absent reads it from the env. */
+  exactAddressOffered?: boolean
   /** Venue search and the key for its tokens, or null when switched off. */
   venues?: VenueTools | null
 }
@@ -67,7 +70,7 @@ export function listConstraints(db: Db, meetupId: string, userId: string) {
 export const plannerTools = {
   get_meetup: tool({
     description:
-      "The meetup's title and phase, this member's own start, drive limit, private notes and venue needs, and who else is in the group (names and starting towns only).",
+      "The meetup's title and phase, this member's own start, drive limit, private notes, venue needs and whether they've added an exact address, and who else is in the group (names and starting towns only).",
     input: noInput,
     async run(ctx) {
       const meetup = await getMeetup(ctx.db, ctx.meetupId, ctx.userId)
@@ -80,6 +83,11 @@ export const plannerTools = {
           role: me.role,
           start: me.start?.label ?? null,
           maxMinutes: me.maxMinutes,
+          // Only whether the option is on and used; the point itself never reaches the model.
+          exactAddress: {
+            offered: ctx.exactAddressOffered ?? configuredAddressSearch() !== null,
+            saved: meetup.myExactStart,
+          },
           privateNotes: await listConstraints(ctx.db, ctx.meetupId, ctx.userId),
           venueNeeds: await myVenueNeeds(ctx.db, ctx.meetupId, ctx.userId),
         },
