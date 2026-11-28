@@ -1,5 +1,5 @@
 import { TRPCError } from '@trpc/server'
-import { and, count, desc, eq, sql } from 'drizzle-orm'
+import { and, count, desc, eq, inArray, sql } from 'drizzle-orm'
 import {
   distanceKm,
   estimatedTravelTimes,
@@ -10,8 +10,10 @@ import {
   type TravelTimeProvider,
 } from '../../domain/index.js'
 import type { Db } from '../db/client.js'
-import { meetup, meetupMember, user } from '../db/schema.js'
+import { meetup, meetupMember, travelTime, user } from '../db/schema.js'
+import { EXACT_START_RADIUS_KM, roundExactStart, type AddressSearch } from '../places/address.js'
 import { townLabel, type TownDirectory } from '../places/directory.js'
+import { pointKey } from '../routing/cache.js'
 import { findMembership, getMeetupState, hasStart, listMembers, requireMember } from './members.js'
 
 /** How many ranked areas the meetup page shows. */
@@ -75,10 +77,13 @@ export async function getMeetup(db: Db, meetupId: string, userId: string) {
   await requireMember(db, meetupId, userId)
   const state = await getMeetupState(db, meetupId)
   const members = await listMembers(db, meetupId)
+  const mine = members.find((m) => m.userId === userId)
   return {
     id: state.id,
     title: state.title,
     phase: state.phase,
+    /** Whether drive times start from your own exact address. Only ever about the caller. */
+    myExactStart: mine?.exactLat != null,
     members: members.map((m) => ({
       userId: m.userId,
       name: m.name,
@@ -99,6 +104,15 @@ export async function setMyStart(
   await requireMember(db, input.meetupId, userId)
   const town = towns.get(input.townId)
   if (!town) throw new TRPCError({ code: 'BAD_REQUEST', message: 'Pick a town from the list.' })
+  const mine = memberWhere(input.meetupId, userId)
+  const [before] = await db
+    .select({ townId: meetupMember.startTownId, exactLat: meetupMember.exactLat, exactLng: meetupMember.exactLng })
+    .from(meetupMember)
+    .where(mine)
+  // An exact start belongs to the town it was picked near: a new town drops it.
+  const sameTown = before?.townId === town.id
+  const keepExact = (column: typeof meetupMember.exactLat | typeof meetupMember.exactLng) =>
+    sql`case when ${meetupMember.startTownId} = ${town.id} then ${column} else null end`
   await db
     .update(meetupMember)
     .set({
@@ -107,9 +121,105 @@ export async function setMyStart(
       startLat: town.lat,
       startLng: town.lng,
       maxMinutes: input.maxMinutes,
+      exactLat: keepExact(meetupMember.exactLat),
+      exactLng: keepExact(meetupMember.exactLng),
     })
-    .where(and(eq(meetupMember.meetupId, input.meetupId), eq(meetupMember.userId, userId)))
+    .where(mine)
+  if (!sameTown) await forgetCachedTrips(db, before)
   return { label: townLabel(town), maxMinutes: input.maxMinutes }
+}
+
+function memberWhere(meetupId: string, userId: string) {
+  return and(eq(meetupMember.meetupId, meetupId), eq(meetupMember.userId, userId))
+}
+
+/** The caller's own start, or a clear error when they haven't set a town yet. */
+async function requireMyStart(db: Db, meetupId: string, userId: string) {
+  await requireMember(db, meetupId, userId)
+  const [row] = await db
+    .select({
+      lat: meetupMember.startLat,
+      lng: meetupMember.startLng,
+      exactLat: meetupMember.exactLat,
+      exactLng: meetupMember.exactLng,
+    })
+    .from(meetupMember)
+    .where(memberWhere(meetupId, userId))
+  if (row?.lat == null || row.lng == null) {
+    throw new TRPCError({ code: 'BAD_REQUEST', message: 'Set your starting town first.' })
+  }
+  return { town: { lat: row.lat, lng: row.lng }, exactLat: row.exactLat, exactLng: row.exactLng }
+}
+
+/**
+ * Drops cached drive times from a member's old exact start, so a removed
+ * address doesn't linger as a point in the cache. Best effort: the cache isn't
+ * linked to anyone, so a failure here only costs privacy hygiene, not data.
+ */
+async function forgetCachedTrips(db: Db, old: { exactLat: number | null; exactLng: number | null } | undefined) {
+  if (old?.exactLat == null || old.exactLng == null) return
+  try {
+    await db.delete(travelTime).where(inArray(travelTime.origin, [pointKey({ lat: old.exactLat, lng: old.exactLng })]))
+  } catch (error) {
+    console.error('[routing] could not clear cached drive times for a removed start:', error)
+  }
+}
+
+/** Addresses near the caller's starting town, for picking an exact start. Only the caller sees them. */
+export async function suggestAddresses(
+  db: Db,
+  search: AddressSearch | null | undefined,
+  allow: (userId: string) => boolean,
+  input: { meetupId: string; q: string },
+  userId: string,
+) {
+  const { town } = await requireMyStart(db, input.meetupId, userId)
+  if (!search) {
+    throw new TRPCError({ code: 'PRECONDITION_FAILED', message: "Address search isn't switched on for this app." })
+  }
+  if (!allow(userId)) {
+    throw new TRPCError({
+      code: 'TOO_MANY_REQUESTS',
+      message: 'Too many lookups at once. Wait a moment and try again.',
+    })
+  }
+  try {
+    const found = await search.suggest(input.q, town)
+    return found.map((s, i) => ({ id: String(i), label: s.label, lat: s.lat, lng: s.lng }))
+  } catch (error) {
+    console.error('[address] lookup failed:', error)
+    throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR', message: "Address search isn't working right now." })
+  }
+}
+
+/** Saves the caller's exact start: rounded to about 100 m, and only near their own town. */
+export async function setMyExactStart(db: Db, input: { meetupId: string; lat: number; lng: number }, userId: string) {
+  const before = await requireMyStart(db, input.meetupId, userId)
+  const point = roundExactStart(input)
+  if (distanceKm(before.town, point) > EXACT_START_RADIUS_KM) {
+    throw new TRPCError({
+      code: 'BAD_REQUEST',
+      message: 'That address is far from your starting town. Change your town first.',
+    })
+  }
+  await db
+    .update(meetupMember)
+    .set({ exactLat: point.lat, exactLng: point.lng })
+    .where(memberWhere(input.meetupId, userId))
+  if (before.exactLat !== point.lat || before.exactLng !== point.lng) await forgetCachedTrips(db, before)
+  return { exactStart: true }
+}
+
+/** Removes the caller's exact start, so drive times go back to their town. */
+export async function clearMyExactStart(db: Db, meetupId: string, userId: string) {
+  await requireMember(db, meetupId, userId)
+  const [before] = await db
+    .select({ exactLat: meetupMember.exactLat, exactLng: meetupMember.exactLng })
+    .from(meetupMember)
+    .where(memberWhere(meetupId, userId))
+  await db.update(meetupMember).set({ exactLat: null, exactLng: null }).where(memberWhere(meetupId, userId))
+  await forgetCachedTrips(db, before)
+  return { exactStart: false }
 }
 
 /**
@@ -135,31 +245,39 @@ export async function fairAreas(
     return { estimated: true, ready: ready.length, waitingOn, areas: [], closestMisses: [] }
   }
 
+  // Everyone's town shapes the candidates; an exact start only changes real drive times.
   const travelers: Traveler[] = ready.map((m) => ({
     memberId: m.userId,
     origin: { lat: m.startLat, lng: m.startLng },
     maxMinutes: m.maxMinutes,
   }))
+  const withExact: Traveler[] = ready.map((m, i) =>
+    m.exactLat != null && m.exactLng != null
+      ? { ...travelers[i]!, routeOrigin: { lat: m.exactLat, lng: m.exactLng } }
+      : travelers[i]!,
+  )
   const center = geometricMedian(travelers.map((t) => t.origin))
   const reach = Math.max(...travelers.map((t) => distanceKm(center, t.origin))) + SEARCH_MARGIN_KM
   const places = towns
     .near(center, reach)
     .map((t) => ({ id: String(t.id), name: townLabel(t), lat: t.lat, lng: t.lng }))
 
-  const find = (provider: TravelTimeProvider) =>
-    findFairAreas({ travelers, places, travelTimes: provider, averageWeight: input.averageWeight })
+  const find = (provider: TravelTimeProvider, who: Traveler[]) =>
+    findFairAreas({ travelers: who, places, travelTimes: provider, averageWeight: input.averageWeight })
   let result: FairAreas | undefined
   let estimated = true
   if (travelTimes) {
     try {
-      result = await find(travelTimes)
+      result = await find(travelTimes, withExact)
       estimated = false
     } catch (error) {
       // A routing outage or a spent quota shouldn't take the page down: fall back to estimates.
       console.error('[routing] real drive times failed, using estimates:', error)
     }
   }
-  result ??= await find(estimatedTravelTimes())
+  // Estimates come from straight-line distance, which would let others work an exact
+  // start back from the minutes shown, so they always start from the town.
+  result ??= await find(estimatedTravelTimes(), travelers)
 
   const present = (area: FairAreas['areas'][number]) => ({
     id: area.candidate.id,

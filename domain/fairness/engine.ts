@@ -24,7 +24,13 @@ import { distanceKm, geometricMedian, type LatLng } from './geo.js'
 
 export type Traveler = {
   memberId: string
+  /** Where this person starts, as everyone may see it (a town). Places and pruning use this. */
   origin: LatLng
+  /**
+   * A more exact start, used only for the real travel times in step 3. It
+   * never moves the candidates, so the midpoint can't be worked back to it.
+   */
+  routeOrigin?: LatLng
   /** The longest trip this person will make, in minutes. */
   maxMinutes: number
 }
@@ -232,7 +238,7 @@ export async function findFairAreas(input: FindFairAreasInput): Promise<FairArea
   if (finalists.length === 0) return { areas: [], overLimit: [] }
 
   const matrix = await travelTimes.matrix(
-    travelers.map((t) => t.origin),
+    travelers.map((t) => t.routeOrigin ?? t.origin),
     finalists,
   )
   return scoreCandidates(travelers, finalists, matrix, { averageWeight })

@@ -9,8 +9,8 @@ import type { LatLng, TravelTimeMatrix, TravelTimeProvider } from '../../domain/
  * the free plan's 3,000 daily credits. Bigger matrices are split into calls
  * that each stay under the cap.
  *
- * Only town coordinates go out (members start from a town, not an address),
- * never names or anything that identifies a member.
+ * Only coordinates go out: town points, plus a member's optional exact start
+ * rounded to about 100 m. Never names or anything that identifies a member.
  */
 
 const ENDPOINT = 'https://api.geoapify.com/v1/routematrix'

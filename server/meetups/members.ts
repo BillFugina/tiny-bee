@@ -14,6 +14,8 @@ export function listMembers(db: Db, meetupId: string) {
       startLat: meetupMember.startLat,
       startLng: meetupMember.startLng,
       maxMinutes: meetupMember.maxMinutes,
+      exactLat: meetupMember.exactLat,
+      exactLng: meetupMember.exactLng,
     })
     .from(meetupMember)
     .innerJoin(user, eq(user.id, meetupMember.userId))

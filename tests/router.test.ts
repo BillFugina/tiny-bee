@@ -3,7 +3,8 @@ import { and, eq, inArray } from 'drizzle-orm'
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import type { TravelTimeProvider } from '../domain/index.js'
 import { createDb, type Db } from '../server/db/client.js'
-import { meetupMember, user } from '../server/db/schema.js'
+import { meetupMember, travelTime, user } from '../server/db/schema.js'
+import type { AddressSearch } from '../server/places/address.js'
 import { createTownDirectory } from '../server/places/directory.js'
 import { appRouter } from '../server/routers/index.js'
 import { createCallerFactory, type SessionUser } from '../server/trpc.js'
@@ -46,6 +47,12 @@ describe('protected procedures', () => {
       { code: 'BAD_REQUEST' },
     )
     await expect(caller.places.search({ q: 'w' })).rejects.toMatchObject({ code: 'BAD_REQUEST' })
+    await expect(caller.meetups.suggestAddresses({ meetupId: randomUUID(), q: 'ab' })).rejects.toMatchObject({
+      code: 'BAD_REQUEST',
+    })
+    await expect(caller.meetups.setMyExactStart({ meetupId: randomUUID(), lat: 91, lng: 0 })).rejects.toMatchObject({
+      code: 'BAD_REQUEST',
+    })
   })
 
   it('search towns without touching the database', async () => {
@@ -190,6 +197,118 @@ describe.skipIf(!url)('meetups against Postgres', () => {
     })
     await expect(as(stranger).meetups.preview({ meetupId: randomUUID() })).rejects.toMatchObject({ code: 'NOT_FOUND' })
     await expect(as(stranger).meetups.join({ meetupId: randomUUID() })).rejects.toMatchObject({ code: 'NOT_FOUND' })
+  })
+
+  it('keeps an exact start private and uses it only for real drive times', async () => {
+    const { id: meetupId } = await as(me).meetups.create({ title: 'Exact start' })
+    await as(friend).meetups.join({ meetupId })
+    const lookups: string[] = []
+    const search: AddressSearch = {
+      suggest: async (text, near) => {
+        lookups.push(text)
+        return [{ label: '12 Elm St, Westford, NC', lat: near.lat + 0.0912345, lng: near.lng + 0.0456789 }]
+      },
+    }
+    const withSearch = (u: SessionUser, travelTimes?: TravelTimeProvider) =>
+      createCaller({ db, user: u, towns, addressSearch: search, travelTimes })
+
+    // Needs a town first, and stays off without a search provider.
+    await expect(withSearch(me).meetups.suggestAddresses({ meetupId, q: '12 Elm' })).rejects.toMatchObject({
+      code: 'BAD_REQUEST',
+    })
+    await as(me).meetups.setMyStart({ meetupId, townId: 1, maxMinutes: 120 })
+    await as(friend).meetups.setMyStart({ meetupId, townId: 3, maxMinutes: 120 })
+    await expect(as(me).meetups.suggestAddresses({ meetupId, q: '12 Elm' })).rejects.toMatchObject({
+      code: 'PRECONDITION_FAILED',
+    })
+    expect((await as(me).meetups.get({ meetupId })).addressSearch).toBe(false)
+    expect((await withSearch(me).meetups.get({ meetupId })).addressSearch).toBe(true)
+    await expect(withSearch(stranger).meetups.suggestAddresses({ meetupId, q: '12 Elm' })).rejects.toMatchObject({
+      code: 'FORBIDDEN',
+    })
+
+    const [pick] = await withSearch(me).meetups.suggestAddresses({ meetupId, q: '12 Elm' })
+    expect(lookups).toEqual(['12 Elm'])
+    expect(pick).toMatchObject({ label: '12 Elm St, Westford, NC' })
+
+    // Too far from the town, or set by someone outside the meetup: refused.
+    await expect(as(me).meetups.setMyExactStart({ meetupId, lat: 35.0, lng: -79.0 })).rejects.toMatchObject({
+      code: 'BAD_REQUEST',
+    })
+    await expect(as(stranger).meetups.setMyExactStart({ meetupId, lat: 35.0, lng: -80.0 })).rejects.toMatchObject({
+      code: 'FORBIDDEN',
+    })
+
+    await as(me).meetups.setMyExactStart({ meetupId, lat: pick!.lat, lng: pick!.lng })
+    const mine = and(eq(meetupMember.meetupId, meetupId), eq(meetupMember.userId, me.id))
+    const [saved] = await db
+      .select({ lat: meetupMember.exactLat, lng: meetupMember.exactLng })
+      .from(meetupMember)
+      .where(mine)
+    expect(saved).toEqual({ lat: 35.091, lng: -79.954 }) // rounded to about 100 m
+
+    // Only the member themself hears that it's set, and nobody gets the point back.
+    expect((await as(me).meetups.get({ meetupId })).myExactStart).toBe(true)
+    const theirView = await as(friend).meetups.get({ meetupId })
+    expect(theirView.myExactStart).toBe(false)
+    expect(JSON.stringify(theirView)).not.toMatch(/35\.091|79\.954/)
+    expect(theirView.members.find((m) => !m.isMe)?.start).toEqual({ townId: 1, label: 'Westford, NC' })
+
+    // Real drive times start from the exact point; estimates (which others could work back) from the town.
+    let origins: { lat: number; lng: number }[] = []
+    const flat: TravelTimeProvider = {
+      matrix: async (o, d) => {
+        origins = [...o]
+        return o.map(() => d.map(() => 42))
+      },
+    }
+    const real = await withSearch(friend, flat).meetups.fairAreas({ meetupId })
+    expect(real.estimated).toBe(false)
+    expect(origins).toEqual([
+      { lat: 35.091, lng: -79.954 },
+      { lat: 35.0, lng: -79.0 },
+    ])
+    expect(JSON.stringify(real)).not.toMatch(/35\.091|79\.954/)
+    const estimate = await as(friend).meetups.fairAreas({ meetupId })
+    const plainTimes = estimate.areas.map((a) => a.times.map((t) => t.minutes))
+    await as(me).meetups.clearMyExactStart({ meetupId })
+    expect((await as(friend).meetups.fairAreas({ meetupId })).areas.map((a) => a.times.map((t) => t.minutes))).toEqual(
+      plainTimes,
+    )
+
+    // Removing it clears the point and any cached trips from it.
+    await as(me).meetups.setMyExactStart({ meetupId, lat: pick!.lat, lng: pick!.lng })
+    await db
+      .insert(travelTime)
+      .values({ origin: '35.09100,-79.95400', destination: '0,0', minutes: 5 })
+      .onConflictDoNothing()
+    await as(me).meetups.clearMyExactStart({ meetupId })
+    expect((await as(me).meetups.get({ meetupId })).myExactStart).toBe(false)
+    expect(await db.select().from(travelTime).where(eq(travelTime.origin, '35.09100,-79.95400'))).toEqual([])
+
+    // Same town keeps it; a different town drops it.
+    await as(me).meetups.setMyExactStart({ meetupId, lat: pick!.lat, lng: pick!.lng })
+    await as(me).meetups.setMyStart({ meetupId, townId: 1, maxMinutes: 90 })
+    expect((await as(me).meetups.get({ meetupId })).myExactStart).toBe(true)
+    await as(me).meetups.setMyStart({ meetupId, townId: 2, maxMinutes: 90 })
+    expect((await as(me).meetups.get({ meetupId })).myExactStart).toBe(false)
+
+    // The database refuses half a point, or a point with no town under it.
+    await expect(db.update(meetupMember).set({ exactLat: 35.1 }).where(mine)).rejects.toThrow()
+    await expect(
+      db
+        .update(meetupMember)
+        .set({
+          startTownId: null,
+          startLabel: null,
+          startLat: null,
+          startLng: null,
+          maxMinutes: null,
+          exactLat: 35.1,
+          exactLng: -79.9,
+        })
+        .where(mine),
+    ).rejects.toThrow()
   })
 
   it('refuses a half-written start at the database', async () => {

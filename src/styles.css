@@ -2407,6 +2407,9 @@ button.chip {
   align-items: center;
   gap: 14px;
 }
+.exact-address__offer {
+  margin: -4px 0 0;
+}
 
 /* Step navigation. */
 .step-nav ol {

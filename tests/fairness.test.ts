@@ -190,6 +190,30 @@ describe('findFairAreas', () => {
     for (const area of result.areas) expect(area.longest).toBeLessThanOrEqual(90)
   })
 
+  it('prices real times from a route origin but keeps candidates on the shared origin', async () => {
+    let priced: readonly LatLng[] = []
+    const provider: TravelTimeProvider = {
+      async matrix(origins, destinations) {
+        priced = origins
+        return estimatedTravelTimes().matrix(origins, destinations)
+      },
+    }
+    const exact = { lat: raleigh.lat + 0.02, lng: raleigh.lng - 0.03 }
+    const shared = [traveler('ann', raleigh, 120), traveler('bo', greensboro, 120)]
+    const withExact = [{ ...shared[0]!, routeOrigin: exact }, shared[1]!]
+    const input = { places: towns, travelTimes: provider, candidates: { bufferKm: 50 }, prune: { keep: 4 } }
+
+    const plain = await findFairAreas({ ...input, travelers: shared })
+    const result = await findFairAreas({ ...input, travelers: withExact })
+    expect(priced[0]).toEqual(exact)
+    expect(priced[1]).toEqual(greensboro)
+    // The exact point changes times, never which places (or which midpoint) are in play.
+    const ids = (r: typeof result) => [...r.areas, ...r.overLimit].map((a) => a.candidate.id).sort()
+    expect(ids(result)).toEqual(ids(plain))
+    const midpoint = (r: typeof result) => [...r.areas, ...r.overLimit].find((a) => a.candidate.id === 'median')
+    expect(midpoint(result)?.candidate).toEqual(midpoint(plain)?.candidate)
+  })
+
   it('skips the provider when there is nothing to price', async () => {
     let called = false
     const provider: TravelTimeProvider = {

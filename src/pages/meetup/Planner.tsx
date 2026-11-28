@@ -3,6 +3,7 @@ import type { AppRouter } from '../../../server/routers/index.js'
 import type { PlanStepTarget } from '../../../shared/schemas'
 import { SparklesIcon } from '../../components/icons'
 import { CheckIn } from './CheckIn'
+import { ExactAddress } from './ExactAddress'
 import { StartForm } from './StartForm'
 
 type Member = inferRouterOutputs<AppRouter>['meetups']['get']['members'][number]
@@ -40,6 +41,7 @@ export function Planner({
         start={me.start}
         maxMinutes={me.maxMinutes}
       />
+      {me.start ? <ExactAddress meetupId={meetupId} /> : null}
       <p className="planner__foot">
         <span className="planner__dot" aria-hidden="true" />
         Only you see this chat. Other members see just your starting town.

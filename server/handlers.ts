@@ -9,6 +9,7 @@ import { configuredEmail } from './email/configured.js'
 import { appOrigin, env } from './env.js'
 import { ablyLiveUpdates, noLiveUpdates, type LiveUpdates } from './live/live.js'
 import { createMcpServer } from './mcp/server.js'
+import { configuredAddressSearch } from './places/configuredAddress.js'
 import { configuredTravelTimes } from './routing/configured.js'
 import { towns } from './places/towns.js'
 import { appRouter } from './routers/index.js'
@@ -49,6 +50,7 @@ export async function createContext(request: Request): Promise<Context> {
     live: live(),
     email: configuredEmail(),
     travelTimes: configuredTravelTimes(lazyDb),
+    addressSearch: configuredAddressSearch(),
   }
 }
 

@@ -35,6 +35,19 @@ export const fairAreasInput = meetupIdInput.extend({
 
 export const townSearchInput = z.object({ q: z.string().trim().min(2).max(80) })
 
+/** Fewest characters before an address lookup, so each keystroke doesn't cost a credit. */
+export const ADDRESS_QUERY_MIN = 3
+
+export const addressSearchInput = meetupIdInput.extend({
+  q: z.string().trim().min(ADDRESS_QUERY_MIN).max(120),
+})
+
+/** A picked address suggestion's point; the server rounds it and checks it's near the member's town. */
+export const setExactStartInput = meetupIdInput.extend({
+  lat: z.number().min(-90).max(90),
+  lng: z.number().min(-180).max(180),
+})
+
 /** Most places a shortlist can hold, so a ballot stays quick to rank. */
 export const SHORTLIST_MAX = 8
 /** Longest a vote can stay open. */

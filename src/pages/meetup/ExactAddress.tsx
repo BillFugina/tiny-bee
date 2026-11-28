@@ -1,0 +1,141 @@
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useState } from 'react'
+import { ADDRESS_QUERY_MIN } from '../../../shared/schemas'
+import { CarIcon, MapPinIcon, NavigationIcon } from '../../components/icons'
+import { useDebounced } from '../../lib/useDebounced'
+import { useTRPC } from '../../lib/trpc'
+
+/**
+ * The optional exact address behind a member's drive times. It's looked up on
+ * the server, saved only as a point rounded to about 100 m (never the address),
+ * and never shown to anyone else; other members keep seeing just the town.
+ */
+export function ExactAddress({ meetupId }: { meetupId: string }) {
+  const trpc = useTRPC()
+  const queryClient = useQueryClient()
+  const meetup = useQuery(trpc.meetups.get.queryOptions({ meetupId }))
+  const [open, setOpen] = useState(false)
+  const [text, setText] = useState('')
+  const [showSuggestions, setShowSuggestions] = useState(false)
+  const query = useDebounced(text.trim(), 350)
+  const suggestions = useQuery(
+    trpc.meetups.suggestAddresses.queryOptions(
+      { meetupId, q: query },
+      { enabled: open && showSuggestions && query.length >= ADDRESS_QUERY_MIN, retry: false, staleTime: 60_000 },
+    ),
+  )
+  const refresh = () => queryClient.invalidateQueries({ queryKey: trpc.meetups.pathKey() })
+  const save = useMutation(
+    trpc.meetups.setMyExactStart.mutationOptions({
+      onSuccess: async () => {
+        await refresh()
+        setOpen(false)
+        setText('')
+      },
+    }),
+  )
+  const clear = useMutation(trpc.meetups.clearMyExactStart.mutationOptions({ onSuccess: refresh }))
+
+  if (!meetup.data?.addressSearch) return null
+
+  if (meetup.data.myExactStart) {
+    return (
+      <div className="start-summary exact-address">
+        <span className="start-summary__icon" aria-hidden="true">
+          <CarIcon size={16} />
+        </span>
+        <span className="start-summary__text">
+          Drive times start from your exact address. Other members still see only your town.
+          {clear.error ? <span className="error"> {clear.error.message}</span> : null}
+        </span>
+        <button type="button" className="link" disabled={clear.isPending} onClick={() => clear.mutate({ meetupId })}>
+          {clear.isPending ? 'Removing…' : 'Remove'}
+        </button>
+      </div>
+    )
+  }
+
+  if (!open) {
+    return (
+      <p className="exact-address__offer small">
+        <button type="button" className="link" onClick={() => setOpen(true)}>
+          Use my exact address for drive times
+        </button>{' '}
+        <span className="muted">Optional, and private to you.</span>
+      </p>
+    )
+  }
+
+  const typedEnough = query.length >= ADDRESS_QUERY_MIN
+  // Suggestions for older text stay hidden until the debounce catches up, so a click can't save a stale address.
+  const current = showSuggestions && typedEnough && text.trim() === query
+  return (
+    <div className="start-form exact-address">
+      <div className="autocomplete">
+        <label className="field-label" htmlFor="exact-address">
+          Your exact address
+        </label>
+        <div className="search-field">
+          <MapPinIcon size={18} />
+          <input
+            id="exact-address"
+            value={text}
+            autoComplete="street-address"
+            placeholder="Start typing your street address"
+            disabled={save.isPending}
+            onChange={(e) => {
+              setText(e.target.value)
+              setShowSuggestions(true)
+            }}
+            onBlur={() => setTimeout(() => setShowSuggestions(false), 150)}
+          />
+        </div>
+        {current && suggestions.data?.length ? (
+          <ul className="suggestions" role="listbox" aria-label="Matching addresses">
+            {suggestions.data.map((s) => (
+              <li key={s.id}>
+                <button
+                  type="button"
+                  onMouseDown={(e) => e.preventDefault()}
+                  onClick={() => {
+                    // Only a picked suggestion counts; typed text alone is never saved.
+                    setText(s.label)
+                    setShowSuggestions(false)
+                    save.mutate({ meetupId, lat: s.lat, lng: s.lng })
+                  }}
+                >
+                  <span className="suggestions__icon" aria-hidden="true">
+                    <NavigationIcon size={15} />
+                  </span>
+                  {s.label}
+                </button>
+              </li>
+            ))}
+          </ul>
+        ) : null}
+        {current && suggestions.data?.length === 0 ? (
+          <span className="muted small">No addresses match near your town.</span>
+        ) : null}
+        {suggestions.error ? <span className="error">{suggestions.error.message}</span> : null}
+        {save.error ? <span className="error">{save.error.message}</span> : null}
+      </div>
+      <p className="muted small">
+        Your address goes to Geoapify to look it up. Tiny Bee keeps only a point within about 100 m, never the address,
+        and no one else in the group sees it.
+      </p>
+      <div className="start-form__actions">
+        <button
+          type="button"
+          className="link"
+          onClick={() => {
+            setOpen(false)
+            setText('')
+          }}
+        >
+          Cancel
+        </button>
+        {save.isPending ? <span className="muted small">Saving…</span> : null}
+      </div>
+    </div>
+  )
+}
