@@ -2,7 +2,7 @@ import { distanceKm } from '../../domain/index.js'
 import type { LatLng } from '../../domain/index.js'
 
 /**
- * Star ratings and prices from Google's Places API (New) Text Search, over
+ * Star ratings, prices and a short description from Google's Places API (New) Text Search, over
  * plain fetch. The free map data (OpenStreetMap) has neither, so each venue on
  * screen is looked up by name at its own point and matched only when Google's
  * place is close by and has a matching name. Google bills each lookup, so
@@ -20,6 +20,8 @@ export type VenueRating = {
   priceRange: string | null
   /** The place on Google Maps, for the attribution link. */
   mapsUrl: string | null
+  /** Google's one-line description, like "Casual spot for dosas and thalis", when it has one. */
+  summary: string | null
 }
 
 export interface RatingLookup {
@@ -36,7 +38,12 @@ const FIELDS = [
   'places.priceLevel',
   'places.priceRange',
   'places.googleMapsUri',
+  // Google's own short description. It moves each lookup to the Enterprise +
+  // Atmosphere tier ($40 rather than $35 per 1,000 after the free 1,000 a month).
+  'places.editorialSummary',
 ].join(',')
+/** Google's descriptions are a line or two; anything longer is cut at a word. */
+const SUMMARY_MAX = 240
 const TIMEOUT_MS = 5000
 /** Google's point for a place can sit a little off the map's; further than this is another place. */
 const MATCH_KM = 0.25
@@ -104,7 +111,20 @@ export function matchPlace(place: unknown, venue: LatLng & { name: string }): Ve
     priceLevel: PRICE_LEVEL[typeof p.priceLevel === 'string' ? p.priceLevel : ''] ?? null,
     priceRange: readPriceRange(p.priceRange),
     mapsUrl: readMapsUrl(p.googleMapsUri),
+    summary: readSummary(p.editorialSummary),
   }
+}
+
+/** Google's short description as plain text on one line, or null when it has none. */
+export function readSummary(value: unknown): string | null {
+  const text = obj(value)?.text
+  if (typeof text !== 'string') return null
+  const line = text.replace(/\s+/g, ' ').trim()
+  if (!line) return null
+  if (line.length <= SUMMARY_MAX) return line
+  const cut = line.slice(0, SUMMARY_MAX)
+  const space = cut.lastIndexOf(' ')
+  return `${(space > SUMMARY_MAX / 2 ? cut.slice(0, space) : cut).replace(/[\s,;:.]+$/, '')}…`
 }
 
 const PRICE_LEVEL: Record<string, string> = {

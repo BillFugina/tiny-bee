@@ -2308,6 +2308,9 @@ button.pill-button--on {
   column-gap: 10px;
   color: var(--body);
 }
+.venue-summary {
+  color: var(--body);
+}
 .venue-rating__stars {
   display: inline-flex;
   align-items: center;

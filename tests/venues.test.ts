@@ -319,7 +319,7 @@ describe.skipIf(!url)('venues against Postgres', () => {
       async find({ name }) {
         asked.push(name)
         if (name.startsWith('Steak')) throw new Error('Google is down')
-        return { rating: 4.4, ratingCount: 120, priceLevel: '$$', priceRange: null, mapsUrl: null }
+        return { rating: 4.4, ratingCount: 120, priceLevel: '$$', priceRange: null, mapsUrl: null, summary: null }
       },
     }
     const withRatings: VenueTools = { ...venues, ratings }

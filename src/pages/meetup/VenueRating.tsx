@@ -6,7 +6,7 @@ import { useTRPC } from '../../lib/trpc'
 
 type Rating = NonNullable<inferRouterOutputs<AppRouter>['venues']['ratings']['ratings'][string]>
 
-/** Google stars and prices for venues on screen, keyed by place id (search) or item id (shortlist). */
+/** Google stars, prices and descriptions for venues on screen, keyed by place id (search) or item id (shortlist). */
 export function useVenueRatings(meetupId: string, venueTokens: string[], itemIds: string[] = []) {
   const trpc = useTRPC()
   const available = useQuery(trpc.venues.available.queryOptions())
@@ -15,7 +15,7 @@ export function useVenueRatings(meetupId: string, venueTokens: string[], itemIds
       { meetupId, venueTokens, itemIds },
       {
         enabled: !!available.data?.ratings && venueTokens.length + itemIds.length > 0,
-        // Google's terms don't allow caching ratings or prices, so they're held
+        // Google's terms don't allow caching its place details, so they're held
         // only while on screen and dropped as soon as nothing shows them. While
         // shown they aren't fetched again on focus, since Google bills each lookup.
         staleTime: Infinity,
@@ -31,28 +31,34 @@ export function useVenueRatings(meetupId: string, venueTokens: string[], itemIds
 
 const count = new Intl.NumberFormat('en-US')
 
-/** "★ 4.5 (1,203) · $$ · $20–30 a person · Google Maps", with whatever Google has. */
+/**
+ * Google's short description, then "★ 4.5 (1,203) · $$ · $20–30 a person ·
+ * Google Maps", with whatever Google has.
+ */
 export function VenueRating({ rating }: { rating: Rating | null | undefined }) {
   if (!rating) return null
   const price = [rating.priceLevel, rating.priceRange ? `${rating.priceRange} a person` : null].filter(Boolean)
-  if (rating.rating === null && !price.length) return null
+  if (rating.rating === null && !price.length && !rating.summary) return null
   return (
-    <p className="venue-details__line venue-rating">
-      {rating.rating !== null ? (
-        <span className="venue-rating__stars">
-          <StarIcon size={14} />
-          <strong>{rating.rating.toFixed(1)}</strong>
-          {rating.ratingCount !== null ? <span className="muted">({count.format(rating.ratingCount)})</span> : null}
-        </span>
-      ) : null}
-      {price.length ? <span>{price.join(' · ')}</span> : null}
-      {rating.mapsUrl ? (
-        <a href={rating.mapsUrl} target="_blank" rel="noopener noreferrer nofollow" className="muted">
-          Google Maps
-        </a>
-      ) : (
-        <span className="muted">Google Maps</span>
-      )}
-    </p>
+    <>
+      {rating.summary ? <p className="venue-details__line venue-summary">{rating.summary}</p> : null}
+      <p className="venue-details__line venue-rating">
+        {rating.rating !== null ? (
+          <span className="venue-rating__stars">
+            <StarIcon size={14} />
+            <strong>{rating.rating.toFixed(1)}</strong>
+            {rating.ratingCount !== null ? <span className="muted">({count.format(rating.ratingCount)})</span> : null}
+          </span>
+        ) : null}
+        {price.length ? <span>{price.join(' · ')}</span> : null}
+        {rating.mapsUrl ? (
+          <a href={rating.mapsUrl} target="_blank" rel="noopener noreferrer nofollow" className="muted">
+            Google Maps
+          </a>
+        ) : (
+          <span className="muted">Google Maps</span>
+        )}
+      </p>
+    </>
   )
 }

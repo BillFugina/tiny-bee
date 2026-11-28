@@ -174,7 +174,9 @@ export function VenueFinder(props: {
       <p className="muted small">
         Places from <a href="https://www.geoapify.com/">Geoapify</a> with{' '}
         <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> data.
-        {available.data?.ratings ? ' Stars and prices from Google Maps.' : " Ratings and prices aren't in this data."}
+        {available.data?.ratings
+          ? ' Descriptions, stars and prices from Google Maps.'
+          : " Ratings and prices aren't in this data."}
       </p>
     </div>
   )

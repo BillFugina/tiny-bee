@@ -187,13 +187,14 @@ opening hours, website and features.
 
 OpenStreetMap has no ratings or prices, so with `GOOGLE_PLACES_API_KEY` set,
 each venue on screen (and each shortlisted venue that came from a search) also
-shows Google's stars, review count, price level and price range, linked to
-Google Maps (`server/places/googleRatings.ts`). Each venue is looked up by name
+shows Google's short description (when Google has one), stars, review count,
+price level and price range, linked to Google Maps (`server/places/googleRatings.ts`). Each venue is looked up by name
 with Places API (New) Text Search, biased to its own point, and only a Google
 place within 250 m with a matching name counts. Google's terms don't allow
-caching ratings or prices, so nothing is stored and the browser holds them only
-while they're on screen. Google bills each lookup, so each member gets 40
-venue lookups a minute. The planner chat doesn't use them. Without the key, venues show no ratings.
+caching any of this, so nothing is stored and the browser holds them only
+while they're on screen. Google bills each lookup (the description puts it
+in the Text Search Enterprise + Atmosphere tier), so each member gets 40 venue
+lookups a minute. The planner chat doesn't use them. Without the key, venues show no ratings.
 
 Each member's venue needs are kept in `member_venue_need` and only ever read for
 that member, or combined for the whole group. The search asks the map for the
@@ -342,7 +343,7 @@ CI fails if the schema and the migrations disagree.
    account and project, and copy the project's API key. Without it, drive times
    are estimates from distance and venues can only be added by name.
 8. Optional: add `GOOGLE_PLACES_API_KEY` for Production and Preview to show
-   Google stars and prices on venues. In Google Cloud, make a project, turn on
+   Google descriptions, stars and prices on venues. In Google Cloud, make a project, turn on
    billing and **Places API (New)**, and create an API key restricted to that
    API. Google bills each lookup after a monthly free allowance, so set a
    daily request cap on the API's Quotas page.

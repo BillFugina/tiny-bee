@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { googleRatings, matchPlace, readPriceRange, sameName } from '../server/places/googleRatings.js'
+import { googleRatings, matchPlace, readPriceRange, readSummary, sameName } from '../server/places/googleRatings.js'
 import { signVenue } from '../server/places/venueToken.js'
 
 const venue = { name: 'Leaf & Ladle', lat: 35.9, lng: -79.05 }
@@ -11,6 +11,7 @@ const place = (over: Record<string, unknown> = {}) => ({
   priceLevel: 'PRICE_LEVEL_MODERATE',
   priceRange: { startPrice: { currencyCode: 'USD', units: '20' }, endPrice: { currencyCode: 'USD', units: '30' } },
   googleMapsUri: 'https://maps.google.com/?cid=123',
+  editorialSummary: { text: 'Cozy  vegetarian cafe\nwith soups and salads.', languageCode: 'en' },
   ...over,
 })
 
@@ -22,6 +23,7 @@ describe('Google ratings', () => {
       priceLevel: '$$',
       priceRange: '$20–30',
       mapsUrl: 'https://maps.google.com/?cid=123',
+      summary: 'Cozy vegetarian cafe with soups and salads.',
     })
   })
 
@@ -33,16 +35,38 @@ describe('Google ratings', () => {
 
   it('leaves out odd values and links that are not Google Maps', () => {
     const odd = matchPlace(
-      place({ rating: 9, userRatingCount: -1, priceLevel: 'WHATEVER', googleMapsUri: 'https://evil.example/' }),
+      place({
+        rating: 9,
+        userRatingCount: -1,
+        priceLevel: 'WHATEVER',
+        googleMapsUri: 'https://evil.example/',
+        editorialSummary: { text: '   ' },
+      }),
       venue,
     )
-    expect(odd).toEqual({ rating: null, ratingCount: null, priceLevel: null, priceRange: '$20–30', mapsUrl: null })
+    expect(odd).toEqual({
+      rating: null,
+      ratingCount: null,
+      priceLevel: null,
+      priceRange: '$20–30',
+      mapsUrl: null,
+      summary: null,
+    })
   })
 
   it('matches names loosely but not blindly', () => {
     expect(sameName('The Blue Plate Diner', 'Blue Plate')).toBe(true)
     expect(sameName('Café Olé', 'Cafe Ole')).toBe(true)
     expect(sameName('Blue Plate', 'Red Plate')).toBe(false)
+  })
+
+  it('keeps a description to one short line', () => {
+    expect(readSummary({ text: 'A diner.' })).toBe('A diner.')
+    expect(readSummary({ text: 42 })).toBeNull()
+    expect(readSummary(undefined)).toBeNull()
+    const long = readSummary({ text: `${'word '.repeat(80)}end` })
+    expect(long?.length).toBeLessThanOrEqual(241)
+    expect(long?.endsWith('word…')).toBe(true)
   })
 
   it('formats price ranges in dollars only', () => {
@@ -64,6 +88,7 @@ describe('Google ratings', () => {
     const headers = seen[0]!.init.headers as Record<string, string>
     expect(headers['X-Goog-Api-Key']).toBe('key-123')
     expect(headers['X-Goog-FieldMask']).toContain('places.rating')
+    expect(headers['X-Goog-FieldMask']).toContain('places.editorialSummary')
     expect(JSON.parse(seen[0]!.init.body as string)).toMatchObject({ textQuery: 'Leaf & Ladle' })
   })
 
