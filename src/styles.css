@@ -2583,9 +2583,7 @@ button.close-chip:disabled {
   color: var(--faint);
 }
 .ranked__row.is-dragging {
-  opacity: 0.45;
-}
-.ranked__row.is-over {
+  border-style: dashed;
   border-color: var(--accent);
-  box-shadow: var(--ring);
+  opacity: 0.5;
 }

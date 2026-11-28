@@ -1,8 +1,9 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { ArrowDownIcon, ArrowUpIcon, GripVerticalIcon, InfoIcon, MapPinIcon, VoteIcon } from '../../components/icons'
 import { readBallotToken, saveBallotToken } from '../../lib/ballotToken'
 import { useTRPC } from '../../lib/trpc'
+import { useSlideRows } from '../../lib/useSlideRows'
 import { useInvalidateMeetup } from './useInvalidateMeetup'
 
 const closesAt = new Intl.DateTimeFormat(undefined, {
@@ -125,16 +126,24 @@ function BallotForm(props: {
     update(next)
   }
   // Drag to reorder with a mouse; the arrows stay for touch and keyboards.
+  // While dragging, the other rows slide aside to open the spot under the
+  // pointer. Dropping keeps that order; cancelling (Escape) puts it back.
+  const slide = useSlideRows(ranking)
   const [dragging, setDragging] = useState<string | null>(null)
-  const [over, setOver] = useState<string | null>(null)
-  const drop = (targetId: string) => {
-    if (dragging && dragging !== targetId) {
-      const next = ranking.filter((r) => r !== dragging)
-      next.splice(ranking.indexOf(targetId), 0, dragging)
-      update(next)
-    }
+  const dragFrom = useRef<string[] | null>(null)
+  const dropped = useRef(false)
+  const dragOver = (targetId: string) => {
+    if (!dragging || targetId === dragging || slide.isMoving(targetId)) return
+    setRanking((current) => {
+      const next = current.filter((r) => r !== dragging)
+      next.splice(current.indexOf(targetId), 0, dragging)
+      return next
+    })
+  }
+  const endDrag = () => {
+    if (!dropped.current && dragFrom.current) setRanking(dragFrom.current)
+    dragFrom.current = null
     setDragging(null)
-    setOver(null)
   }
 
   return (
@@ -149,31 +158,37 @@ function BallotForm(props: {
           Drag or use the arrows
         </span>
       </div>
-      <ol className="ranked">
+      <ol
+        className="ranked"
+        onDragOver={(e) => {
+          if (dragging) e.preventDefault()
+        }}
+        onDrop={(e) => {
+          if (!dragging) return
+          e.preventDefault()
+          dropped.current = true
+          if (dragFrom.current && dragFrom.current.join() !== ranking.join()) setSaved(false)
+        }}
+      >
         {ranking.map((id, i) => (
           <li
             key={id}
-            className={`ranked__row${dragging === id ? ' is-dragging' : ''}${over === id && dragging !== id ? ' is-over' : ''}`}
+            ref={slide.rowRef(id)}
+            className={`ranked__row${dragging === id ? ' is-dragging' : ''}`}
             draggable
             onDragStart={(e) => {
               e.dataTransfer.effectAllowed = 'move'
               e.dataTransfer.setData('text/plain', id)
+              dragFrom.current = ranking
+              dropped.current = false
               setDragging(id)
             }}
             onDragOver={(e) => {
               if (!dragging) return
               e.preventDefault()
-              setOver(id)
+              dragOver(id)
             }}
-            onDragLeave={() => setOver((o) => (o === id ? null : o))}
-            onDrop={(e) => {
-              e.preventDefault()
-              drop(id)
-            }}
-            onDragEnd={() => {
-              setDragging(null)
-              setOver(null)
-            }}
+            onDragEnd={endDrag}
           >
             <span className="ranked__grip" aria-hidden="true">
               <GripVerticalIcon size={18} />
