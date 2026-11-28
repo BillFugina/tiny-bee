@@ -11,8 +11,9 @@ import {
   type LatLng,
   type Traveler,
   type TravelTimeProvider,
+  type VenueFacts,
 } from '../../domain/index.js'
-import type { VenueKind } from '../../shared/schemas.js'
+import type { VenueKind, VenueNeed } from '../../shared/schemas.js'
 import type { Db } from '../db/client.js'
 import { shortlistItem } from '../db/schema.js'
 import type { VenueTools } from '../places/configuredVenues.js'
@@ -87,7 +88,7 @@ export async function searchVenues(
   const { search, secret } = needSearch(tools)
   const computed = await computeFairAreas(db, towns, input, travelTimes)
   if (!computed.result) {
-    return { ready: computed.ready.length, searchedAreas: [], estimated: true, venues: [] }
+    return { ready: computed.ready.length, searchedAreas: [], nearHalfway: false, estimated: true, venues: [] }
   }
   limit(allow, userId)
   const areas = pickAreas(computed.result)
@@ -170,7 +171,9 @@ export async function searchVenues(
 
   return {
     ready: computed.ready.length,
-    searchedAreas: areas.map((a) => a.name),
+    searchedAreas: areas.filter((a) => !a.isMidpoint).map((a) => a.name),
+    /** One search was around the halfway point, which has no town of its own. */
+    nearHalfway: areas.some((a) => a.isMidpoint),
     estimated,
     venues: ranked.map(({ area }) => {
       const { venue, town } = byId.get(area.candidate.id)!
@@ -190,6 +193,9 @@ export async function searchVenues(
         name: venue.name,
         address: venue.address,
         category: venue.category,
+        website: venue.website,
+        hours: venue.hours,
+        features: placeFeatures(venue.facts),
         town: townLabel(town),
         longest: Math.round(area.longest),
         average: Math.round(area.average),
@@ -210,12 +216,31 @@ export async function searchVenues(
   }
 }
 
+const FEATURE_LABEL: Record<VenueNeed, string> = {
+  vegetarian: 'Vegetarian options',
+  vegan: 'Vegan options',
+  gluten_free: 'Gluten-free options',
+  halal: 'Halal',
+  kosher: 'Kosher',
+  wheelchair: 'Wheelchair access',
+  dogs: 'Dogs welcome',
+  outdoor_seating: 'Outdoor seating',
+}
+
+/** What the map says a place has, for everyone to see. Says nothing about who asked for it. */
+export function placeFeatures(facts: VenueFacts): string[] {
+  return (Object.keys(FEATURE_LABEL) as VenueNeed[]).filter((n) => facts[n] === true).map((n) => FEATURE_LABEL[n])
+}
+
 /** The fairest few areas to look in: within everyone's limits, or the closest misses. */
 function pickAreas(result: FairAreas) {
   const list = result.areas.length ? result.areas : result.overLimit
-  return list
-    .slice(0, AREAS_SEARCHED)
-    .map((a) => ({ name: a.candidate.name, lat: a.candidate.lat, lng: a.candidate.lng }))
+  return list.slice(0, AREAS_SEARCHED).map((a) => ({
+    name: a.candidate.name,
+    lat: a.candidate.lat,
+    lng: a.candidate.lng,
+    isMidpoint: a.candidate.source === 'median',
+  }))
 }
 
 function dedupe(venues: FoundVenue[]): FoundVenue[] {

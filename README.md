@@ -17,8 +17,9 @@ works today and what's planned.
 - **Private check-in:** each member chats with a planner agent (Claude) that
   saves their starting town, longest drive and private needs, like a budget or a
   time they must leave. Other members see only a town.
-- **Fair areas:** towns ranked by the longest single drive, with a slider that
-  blends in the group's average drive, and every member's time shown.
+- **Fair areas:** the towns with the shortest longest drive, with a Favor
+  slider that blends in the group's average drive. They decide where Tiny Bee
+  looks for venues; the group never votes on a town.
 - **Real driving times:** the finalists are scored on road times from
   Geoapify's route matrix, not straight-line distance. See
   [How drive times work](#how-drive-times-work).
@@ -26,17 +27,18 @@ works today and what's planned.
   search, so their drive times start from home instead of the town's center.
   Only a point rounded to about 100 m is kept, never the address, and nobody
   else sees it. See [Exact addresses](#exact-addresses).
-- **Venues:** search real restaurants, bars and pubs, cafés and things to do
+- **Venues:** real restaurants, bars and pubs, cafés and things to do
   (cinemas, bowling, escape rooms, museums and more) in the fairest towns, each
-  with every member's drive time, and shortlist those. One vote then settles
-  the place and the town. Members can also add a place they know by name. See
-  [Venues](#venues).
+  with every member's drive time, its kind or cuisine, opening hours, website
+  and features like vegetarian options, when the map lists them. Members
+  shortlist venues, and one vote settles where they meet. Members can also add
+  a place they know. See [Venues](#venues).
 - **Private venue needs:** each member marks needs like vegetarian options or
   wheelchair access as a must-have or a nice-to-have. Must-haves quietly leave
   out places the map says lack them, nice-to-haves move places up, and nobody
   sees whose need it is.
-- **Shortlist:** members add towns from the ranked list, or venues, with notes.
-  A shortlist holds towns or venues, not both.
+- **Shortlist:** members add venues, with notes. A few older meetups
+  shortlisted towns, and their results still show.
 - **Vote:** anonymous ranked-choice (instant-runoff) with an optional deadline.
   Every member ranks the whole shortlist, by dragging or with arrows. Members
   see turnout, not choices, and everyone sees the result when it closes.
@@ -47,7 +49,7 @@ works today and what's planned.
 - **Readable by agents:** the home page and /agents are served as plain HTML,
   with `robots.txt` and `llms.txt`.
 - **A screen for each step:** the meetup page follows the group from the
-  private planner, to the fairest towns and shortlist, to the ranked vote and
+  private planner, to the venues and shortlist, to the ranked vote and
   the result, with the invite link and members a tap away in the header band.
 - **Light and dark themes:** a warm honey look, in light and dark versions. The
   app follows the device's setting until a member picks one with the switch in
@@ -94,10 +96,9 @@ From the design mockups, not built yet:
 
 - **Notifications:** an in-app list of what changed in your meetups.
 - **Meetup details:** a purpose, a date and a countdown to the day.
-- **Share shortlist:** send the current shortlist to the group from the towns
+- **Share shortlist:** send the current shortlist to the group from the venues
   screen.
-- **Sort and town menus:** sort the fairest towns and act on a town from its
-  card.
+- **Sort and venue menus:** sort the venues and act on one from its card.
 - **Profile menu:** a menu under the profile button in the header.
 
 ## How it works
@@ -174,13 +175,16 @@ the option doesn't appear.
 
 ### Venues
 
-On the fairest towns step, "Find a venue" looks for real places with Geoapify's
+On the venues step, Tiny Bee looks for real places with Geoapify's
 Places API (`server/places/venues.ts`), using the same `GEOAPIFY_API_KEY` and
 daily credits as drive times (1 credit per 20 places). A search looks within
 8 km of the three fairest areas, keeps places confirmed to suit everyone first,
 then scores the finalists on everyone's drive time the same way as the towns.
 Each place is placed in its nearest town, and the winning venue settles the
-town.
+town. The Favor slider changes which towns are searched, and the page says where
+it looked. Each venue shows what the map lists: kind or cuisine, address,
+opening hours, website and features. OpenStreetMap has no ratings or prices, so
+those aren't shown.
 
 Each member's venue needs are kept in `member_venue_need` and only ever read for
 that member, or combined for the whole group. The search asks the map for the

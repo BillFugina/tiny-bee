@@ -416,7 +416,7 @@ describe.skipIf(!url)('check-in against Postgres', () => {
         await gate
         return reply('tool_use', [
           call('set_my_start', { townId: 3, maxMinutes: 60 }),
-          call('add_to_shortlist', { townId: 2 }),
+          call('add_own_venue', { name: 'Diner', townId: 2 }),
         ])
       },
     }

@@ -4,7 +4,6 @@ import { fit } from '../../domain/index.js'
 import { SHORTLIST_MAX } from '../../shared/schemas.js'
 import type { Db } from '../db/client.js'
 import { meetup, shortlistItem, user } from '../db/schema.js'
-import { townLabel, type TownDirectory } from '../places/directory.js'
 import { getMeetupState, requireMember } from './members.js'
 import { loadGroupNeeds, myVenueNeeds } from './needs.js'
 import { rows } from './sql.js'
@@ -74,38 +73,6 @@ export async function viewShortlist(db: Db, meetupId: string, userId: string) {
           : null,
     })),
   }
-}
-
-export async function addItem(
-  db: Db,
-  towns: TownDirectory,
-  input: { meetupId: string; townId: number; note?: string | undefined },
-  userId: string,
-) {
-  await requireMember(db, input.meetupId, userId)
-  await requirePlanning(db, input.meetupId)
-  const town = towns.get(input.townId)
-  if (!town) throw new TRPCError({ code: 'BAD_REQUEST', message: 'Pick a town from the list.' })
-
-  let added: { id: string; label: string } | undefined
-  try {
-    added = await insertWithSlot(
-      db,
-      input.meetupId,
-      'town',
-      sql`insert into ${shortlistItem} (meetup_id, town_id, label, lat, lng, note, added_by)
-        select id, ${town.id}, ${townLabel(town)}, ${town.lat}, ${town.lng}, ${input.note || null}, ${userId}
-        from slot
-        returning id, label`,
-    )
-  } catch (err) {
-    if (isUniqueViolation(err)) {
-      throw new TRPCError({ code: 'CONFLICT', message: `${townLabel(town)} is already on the shortlist.` })
-    }
-    throw err
-  }
-  if (!added) await explainNoSlot(db, input.meetupId, 'town')
-  return added!
 }
 
 /**

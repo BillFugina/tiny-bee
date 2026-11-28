@@ -16,7 +16,7 @@ import type { Db } from '../db/client.js'
 import { memberConstraint } from '../db/schema.js'
 import { fairAreas, getMeetup, setMyStart } from '../meetups/meetups.js'
 import { myVenueNeeds, setMyVenueNeeds } from '../meetups/needs.js'
-import { addItem, viewShortlist } from '../meetups/shortlist.js'
+import { viewShortlist } from '../meetups/shortlist.js'
 import { addOwnVenue, addVenue, findVenue, searchVenues } from '../meetups/venues.js'
 import { voteStatus } from '../meetups/vote.js'
 import { configuredAddressSearch } from '../places/configuredAddress.js'
@@ -223,7 +223,7 @@ export const plannerTools = {
 
   get_shortlist: tool({
     description:
-      "The places on the shortlist the group will vote on, with notes and who added them. A shortlist holds towns or venues, never both. For a venue, suitsEveryone is true when the map confirms every member's private needs, and fitsMe is checked against this member's own needs only.",
+      "The places on the shortlist the group will vote on, with notes and who added them. The group votes on venues; a few older meetups voted on towns. For a venue, suitsEveryone is true when the map confirms every member's private needs, and fitsMe is checked against this member's own needs only.",
     input: noInput,
     async run(ctx) {
       const list = await viewShortlist(ctx.db, ctx.meetupId, ctx.userId)
@@ -253,16 +253,6 @@ export const plannerTools = {
         })),
       }
     },
-  }),
-
-  add_to_shortlist: tool({
-    description:
-      'Add a town to the shortlist everyone sees. Only when this member asked for it or said yes when you offered. Not when the shortlist already holds venues: add a venue instead.',
-    input: z.strictObject({
-      townId: z.number().int().positive().describe('From search_towns or get_fair_areas'),
-      note: shortlistNoteField.optional(),
-    }),
-    run: (ctx, input) => addItem(ctx.db, ctx.towns, { meetupId: ctx.meetupId, ...input }, ctx.userId),
   }),
 
   set_venue_needs: tool({

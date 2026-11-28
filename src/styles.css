@@ -2288,6 +2288,36 @@ button.pill-button--on {
   font-size: 0.88rem;
   overflow-wrap: anywhere;
 }
+.venue-details__line {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  color: var(--muted);
+  font-size: 0.88rem;
+}
+.venue-details__line svg {
+  flex: none;
+  margin-top: 3px;
+}
+.pill--quiet {
+  color: var(--muted);
+}
+.venues__where {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  margin: 0;
+  font-weight: 600;
+}
+.venues__where svg {
+  flex: none;
+  margin-top: 3px;
+  color: var(--accent-text);
+}
+.town-list.is-stale {
+  opacity: 0.6;
+  transition: opacity 0.2s;
+}
 .venue-details__fit {
   display: flex;
   flex-wrap: wrap;

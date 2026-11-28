@@ -12,7 +12,7 @@ export interface PlanContext {
 export const STEP_LABEL: Record<PlanStep, string> = {
   start: 'Your planner',
   invite: 'Invite your group',
-  towns: 'Fairest towns',
+  towns: 'Venues',
 }
 
 /** The organizer invites the group; other members go from their planner to the towns. */

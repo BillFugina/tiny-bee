@@ -11,6 +11,8 @@ import {
   categoryLabel,
   geoapifyVenueSearch,
   parseVenue,
+  readableHours,
+  readWebsite,
   type FoundVenue,
   type VenueSearch,
 } from '../server/places/venues.js'
@@ -56,7 +58,8 @@ describe('Geoapify places', () => {
       address_line2: '1 Main St, Midway, NC',
       categories: ['catering', 'catering.restaurant', 'catering.restaurant.indian'],
       catering: { diet: { vegetarian: true } },
-      datasource: { raw: { wheelchair: 'no', outdoor_seating: 'yes' } },
+      datasource: { raw: { wheelchair: 'no', outdoor_seating: 'yes', website: 'leafandladle.example' } },
+      opening_hours: 'Mo-Fr 11:00-22:00; Sa,Su 12:00-23:30',
     })
     expect(venue).toEqual({
       placeId: 'abc',
@@ -66,11 +69,25 @@ describe('Geoapify places', () => {
       lng: -79.6,
       category: 'Indian restaurant',
       facts: { vegetarian: true, wheelchair: false, outdoor_seating: true },
+      website: 'https://leafandladle.example/',
+      hours: 'Mon–Fri 11 AM–10 PM · Sat, Sun noon–11:30 PM',
     })
     expect(parseVenue({ place_id: 'x', lat: 1, lon: 1 })).toBeNull()
     expect(parseVenue({ name: 'No point', place_id: 'x' })).toBeNull()
     expect(categoryLabel(['entertainment', 'entertainment.bowling_alley'])).toBe('Bowling')
     expect(categoryLabel(['building'])).toBeNull()
+  })
+
+  it('keeps only plain web links and reads opening hours without adding to them', () => {
+    expect(readWebsite('javascript:alert(1)')).toBeNull()
+    expect(readWebsite('https://user:pw@example.com')).toBeNull()
+    expect(readWebsite('mailto:a@example.com')).toBeNull()
+    expect(readWebsite('localhost')).toBeNull()
+    expect(readWebsite('http://example.com/menu')).toBe('http://example.com/menu')
+    expect(readableHours('24/7')).toBe('Open 24 hours')
+    expect(readableHours('Mo-Sa 06:00-24:00; Su off')).toBe('Mon–Sat 6 AM–midnight · Sun closed')
+    expect(readableHours('sunrise-sunset')).toBe('sunrise–sunset')
+    expect(readableHours(42)).toBeNull()
   })
 
   it('asks for the kinds and conditions in a circle, and trusts a condition only when it was the only one', async () => {
@@ -166,6 +183,8 @@ function fakeSearch(calls: { conditions: readonly string[] }[]): VenueSearch {
     address: null,
     category: 'Restaurant',
     facts,
+    website: null,
+    hours: null,
     lat: center.lat,
     lng: center.lng + 0.01,
   })
@@ -246,8 +265,6 @@ describe.skipIf(!url)('venues against Postgres', () => {
     const list = await as(friend).shortlist.list({ meetupId })
     expect(list.kind).toBe('venue')
     expect(list.items[0]!.venue).toMatchObject({ name: first.name, suitsEveryone: true, fitsMe: 'yes' })
-    // A venue shortlist takes no towns.
-    await expect(as(me).shortlist.add({ meetupId, townId: 2 })).rejects.toMatchObject({ code: 'BAD_REQUEST' })
 
     // A token for another meetup, or a changed one, doesn't add anything.
     const other = await meetupWithStarts('Elsewhere')
@@ -276,13 +293,8 @@ describe.skipIf(!url)('venues against Postgres', () => {
     expect(times.items).toHaveLength(1)
     expect(times.items[0]!.times.map((t) => t.name).sort()).toEqual(['Friend', 'Tester'])
 
-    // Removing the last venue frees the shortlist for towns again.
     await as(me).shortlist.remove({ meetupId, itemId: list.items[0]!.id })
     expect((await as(me).shortlist.list({ meetupId })).kind).toBeNull()
-    await as(me).shortlist.add({ meetupId, townId: 2 })
-    await expect(as(me).venues.addOwn({ meetupId, name: 'Diner', townId: 2 })).rejects.toMatchObject({
-      code: 'BAD_REQUEST',
-    })
   })
 
   it('looks a place up by name, and says plainly when search is off', async () => {

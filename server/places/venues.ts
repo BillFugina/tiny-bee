@@ -16,6 +16,10 @@ export type FoundVenue = LatLng & {
   /** A short, readable kind, like "Italian restaurant" or "Bowling". */
   category: string | null
   facts: VenueFacts
+  /** The place's own site, http or https only. */
+  website: string | null
+  /** Opening hours as the map lists them, made readable, like "Mon–Fri 11 AM–10 PM". */
+  hours: string | null
 }
 
 export interface VenueSearch {
@@ -148,7 +152,74 @@ export function parseVenue(properties: unknown, confirmed: readonly VenueNeed[] 
     lng: lon,
     category: categoryLabel(Array.isArray(p.categories) ? p.categories : []),
     facts,
+    website: readWebsite(p.website ?? obj(p.contact)?.website ?? raw(p)?.website),
+    hours: readableHours(p.opening_hours ?? raw(p)?.opening_hours),
   }
+}
+
+function raw(p: Raw): Raw | undefined {
+  return obj(obj(p.datasource)?.raw)
+}
+
+/** A plain http(s) link with no credentials, or null. */
+export function readWebsite(value: unknown): string | null {
+  if (typeof value !== 'string') return null
+  const text = value.trim()
+  if (!text || text.length > 300) return null
+  let url: URL
+  try {
+    url = new URL(/^[a-z][a-z0-9+.-]*:/i.test(text) ? text : `https://${text}`)
+  } catch {
+    return null
+  }
+  if (url.protocol !== 'https:' && url.protocol !== 'http:') return null
+  if (url.username || url.password || !url.hostname.includes('.')) return null
+  return url.toString()
+}
+
+const DAYS: Record<string, string> = {
+  Mo: 'Mon',
+  Tu: 'Tue',
+  We: 'Wed',
+  Th: 'Thu',
+  Fr: 'Fri',
+  Sa: 'Sat',
+  Su: 'Sun',
+  PH: 'Holidays',
+}
+
+function clock(h: number, m: number) {
+  if (h === 24 || (h === 0 && m === 0)) return 'midnight'
+  if (h === 12 && m === 0) return 'noon'
+  const suffix = h >= 12 && h < 24 ? 'PM' : 'AM'
+  const hour = h % 12 === 0 ? 12 : h % 12
+  return m ? `${hour}:${String(m).padStart(2, '0')} ${suffix}` : `${hour} ${suffix}`
+}
+
+/**
+ * OpenStreetMap opening hours ("Mo-Fr 11:00-22:00; Sa 12:00-23:00") in
+ * everyday words. Anything it can't read is shown as listed, after the day
+ * names, so a listing is never made to say more than it does.
+ */
+export function readableHours(value: unknown): string | null {
+  if (typeof value !== 'string') return null
+  const text = value.trim()
+  if (!text || text.length > 250) return null
+  if (text === '24/7') return 'Open 24 hours'
+  const out = text
+    .split(';')
+    .map((part) => part.trim())
+    .filter(Boolean)
+    .map((part) =>
+      part
+        .replace(/\b(Mo|Tu|We|Th|Fr|Sa|Su|PH)\b/g, (d) => DAYS[d] ?? d)
+        .replace(/(\d{1,2}):(\d{2})/g, (_, h: string, m: string) => clock(Number(h), Number(m)))
+        .replace(/\s*-\s*/g, '–')
+        .replace(/\boff\b/gi, 'closed')
+        .replace(/,(?=\S)/g, ', '),
+    )
+    .join(' · ')
+  return out.slice(0, 200) || null
 }
 
 const YES = new Set(['yes', 'only', 'designated', 'leashed'])

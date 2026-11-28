@@ -55,11 +55,6 @@ export const VOTING_MAX_DAYS = 30
 
 export const shortlistNoteField = z.string().trim().max(200, 'Keep the note under 200 characters')
 
-export const addToShortlistInput = meetupIdInput.extend({
-  townId: z.number().int().positive(),
-  note: shortlistNoteField.optional(),
-})
-
 export const shortlistItemInput = meetupIdInput.extend({ itemId: z.uuid() })
 
 export const openVotingFields = z.object({

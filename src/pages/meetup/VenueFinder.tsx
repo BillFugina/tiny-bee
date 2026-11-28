@@ -1,5 +1,5 @@
 import { useForm } from '@tanstack/react-form'
-import { useMutation, useQuery } from '@tanstack/react-query'
+import { keepPreviousData, useMutation, useQuery } from '@tanstack/react-query'
 import type { inferRouterOutputs } from '@trpc/server'
 import { useState, type ReactNode } from 'react'
 import { z } from 'zod'
@@ -11,7 +11,7 @@ import {
   VENUE_KINDS,
   type VenueKind,
 } from '../../../shared/schemas'
-import { CheckIcon, PlusIcon, SearchIcon } from '../../components/icons'
+import { CheckIcon, ClockIcon, MapPinIcon, PlusIcon, SearchIcon } from '../../components/icons'
 import { useTRPC } from '../../lib/trpc'
 import { FieldErrors } from './FieldErrors'
 import { TownCard } from './TownCard'
@@ -22,19 +22,40 @@ type Found = inferRouterOutputs<AppRouter>['venues']['search']['venues'][number]
 /** Map details only last a day, and each search costs credits, so results are kept a while. */
 const SEARCH_STALE_MS = 10 * 60_000
 
+type Town = { id: string; name: string }
+
+/** "A", "A and B", "A, B and C". */
+export function joinNames(names: readonly string[]) {
+  if (names.length <= 1) return names[0] ?? ''
+  return `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`
+}
+
 /**
- * Real places in the fairest towns, and a way to add one a member knows.
- * Everyone's private must-haves have already filtered what shows.
+ * The venues the group votes on: real places in the fair towns the Favor
+ * slider picks, and places members add. Everyone's private must-haves have
+ * already filtered what shows.
  */
-export function VenueFinder({ meetupId }: { meetupId: string }) {
+export function VenueFinder(props: {
+  meetupId: string
+  averageWeight: number
+  fairTowns: Town[]
+  /** No town fits everyone's drive limit, so these are the closest misses. */
+  overLimit: boolean
+}) {
+  const { meetupId, averageWeight } = props
   const trpc = useTRPC()
-  const [kind, setKind] = useState<VenueKind | null>(null)
+  const [kind, setKind] = useState<VenueKind>('restaurant')
   const available = useQuery(trpc.venues.available.queryOptions())
   const shortlist = useQuery(trpc.shortlist.list.queryOptions({ meetupId }))
   const search = useQuery(
     trpc.venues.search.queryOptions(
-      { meetupId, kind: kind ?? 'restaurant', averageWeight: 0 },
-      { enabled: kind !== null && !!available.data?.search, staleTime: SEARCH_STALE_MS, retry: false },
+      { meetupId, kind, averageWeight },
+      {
+        enabled: !!available.data?.search,
+        staleTime: SEARCH_STALE_MS,
+        retry: false,
+        placeholderData: keepPreviousData,
+      },
     ),
   )
 
@@ -45,7 +66,7 @@ export function VenueFinder({ meetupId }: { meetupId: string }) {
 
   const action = (v: Found) => {
     if (!planning) return null
-    if (listed.has(`${v.name}, ${v.town}`)) {
+    if (v.onShortlist || listed.has(`${v.name}, ${v.town}`)) {
       return (
         <span className="town-card__added">
           <CheckIcon size={16} />
@@ -53,10 +74,24 @@ export function VenueFinder({ meetupId }: { meetupId: string }) {
         </span>
       )
     }
-    if (holdsTowns) return <span className="muted small">The shortlist already holds towns.</span>
+    if (holdsTowns) return <span className="muted small">This meetup's shortlist already holds towns.</span>
     if (full) return <span className="muted small">The shortlist is full.</span>
     return <AddVenue meetupId={meetupId} venueToken={v.token} />
   }
+
+  const searched = search.data
+    ? { names: search.data.searchedAreas, halfway: search.data.nearHalfway }
+    : { names: props.fairTowns.map((t) => t.name), halfway: false }
+  const places = [...searched.names, ...(searched.halfway ? ['near the halfway point'] : [])]
+  const where = places.length ? (
+    <p className="venues__where">
+      <MapPinIcon size={16} />
+      <span>
+        Looking in {joinNames(places)}
+        {props.overLimit ? ", the closest any town gets to everyone's drive limit" : ''}.
+      </span>
+    </p>
+  ) : null
 
   let results: ReactNode = null
   if (!available.data) {
@@ -65,25 +100,16 @@ export function VenueFinder({ meetupId }: { meetupId: string }) {
     results = (
       <p className="muted small">Venue search isn't switched on yet. You can still add a place you know below.</p>
     )
-  } else if (kind === null) {
-    results = <p className="muted small">Pick a kind of place to look for real venues in the fairest towns.</p>
   } else if (search.isPending) {
     results = <p className="muted">Looking for places…</p>
   } else if (!search.data) {
     results = <p className="error">{search.error?.message ?? "Couldn't search for places."}</p>
-  } else if (search.data.ready < 2) {
-    results = <p className="muted">Venues show up once two members have a starting point.</p>
   } else if (search.data.venues.length === 0) {
-    results = (
-      <p className="muted">
-        Nothing turned up in {search.data.searchedAreas.join(', ')}. Try another kind, or add a place you know below.
-      </p>
-    )
+    results = <p className="muted">Nothing turned up. Try another kind, or add a place you know below.</p>
   } else {
     results = (
       <>
-        <p className="muted small">Looked in {search.data.searchedAreas.join(', ')}.</p>
-        <ol className="town-list">
+        <ol className={`town-list${search.isPlaceholderData ? ' is-stale' : ''}`}>
           {search.data.venues.map((v) => (
             <li key={v.placeId}>
               <TownCard
@@ -95,31 +121,33 @@ export function VenueFinder({ meetupId }: { meetupId: string }) {
                   average: v.average,
                   times: v.times,
                 }}
-                listed={listed.has(`${v.name}, ${v.town}`)}
+                listed={v.onShortlist || listed.has(`${v.name}, ${v.town}`)}
                 subtitle={[v.category, v.town].filter(Boolean).join(' · ')}
-                details={<VenueDetails address={v.address} suitsEveryone={v.suitsEveryone} fitsMe={v.fitsMe} />}
+                details={
+                  <VenueDetails
+                    address={v.address}
+                    hours={v.hours}
+                    website={v.website}
+                    features={v.features}
+                    suitsEveryone={v.suitsEveryone}
+                    fitsMe={v.fitsMe}
+                  />
+                }
                 action={action(v)}
               />
             </li>
           ))}
         </ol>
         {search.data.estimated ? (
-          <p className="muted small">Drive times are rough estimates from distance right now.</p>
+          <p className="muted small">Venue drive times are rough estimates from distance right now.</p>
         ) : null}
       </>
     )
   }
 
   return (
-    <section className="venues" aria-labelledby="venues-title">
-      <div className="section-head">
-        <div>
-          <p className="kicker">One vote picks the place and the town</p>
-          <h3 id="venues-title" className="section-title">
-            Find a venue
-          </h3>
-        </div>
-      </div>
+    <div className="venues">
+      {where}
       {available.data?.search ? (
         <div className="kind-chips" role="group" aria-label="Kind of place">
           {VENUE_KINDS.map((k) => (
@@ -136,24 +164,43 @@ export function VenueFinder({ meetupId }: { meetupId: string }) {
         </div>
       ) : null}
       {results}
-      {planning && !holdsTowns ? <AddOwnVenue meetupId={meetupId} canLookUp={!!available.data?.search} /> : null}
+      {planning && !holdsTowns ? (
+        <AddOwnVenue meetupId={meetupId} towns={props.fairTowns} canLookUp={!!available.data?.search} />
+      ) : null}
       <p className="muted small">
         Places from <a href="https://www.geoapify.com/">Geoapify</a> with{' '}
-        <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> data.
+        <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> data. Ratings and prices aren't in this
+        data.
       </p>
-    </section>
+    </div>
   )
 }
 
-/** A venue's address and whether it suits the group. Never says whose need it misses. */
+/** A venue's details and whether it suits the group. Never says whose need it misses. */
 export function VenueDetails(props: {
   address: string | null
+  hours?: string | null
+  website?: string | null
+  features?: string[]
   suitsEveryone: boolean
   fitsMe: 'yes' | 'unknown' | 'no'
 }) {
   return (
     <div className="venue-details">
       {props.address ? <p className="venue-details__address">{props.address}</p> : null}
+      {props.hours ? (
+        <p className="venue-details__line">
+          <ClockIcon size={14} />
+          <span>{props.hours}</span>
+        </p>
+      ) : null}
+      {props.website ? (
+        <p className="venue-details__line">
+          <a href={props.website} target="_blank" rel="noopener noreferrer nofollow">
+            Website
+          </a>
+        </p>
+      ) : null}
       <p className="venue-details__fit">
         {props.suitsEveryone ? (
           <span className="pill pill--accent">Suits everyone's needs</span>
@@ -161,6 +208,11 @@ export function VenueDetails(props: {
           <span className="pill">May not suit everyone</span>
         )}
         {props.fitsMe === 'no' ? <span className="pill pill--warn">Misses one of your needs</span> : null}
+        {props.features?.map((f) => (
+          <span key={f} className="pill pill--quiet">
+            {f}
+          </span>
+        ))}
       </p>
     </div>
   )
@@ -233,13 +285,11 @@ function AddVenue({ meetupId, venueToken }: { meetupId: string; venueToken: stri
 const ownForm = z.object({ name: venueNameField, townId: z.string().min(1, 'Pick a town') })
 
 /** A place a member knows: looked up on the map when that's on, or added by name in a fair town. */
-function AddOwnVenue({ meetupId, canLookUp }: { meetupId: string; canLookUp: boolean }) {
+function AddOwnVenue({ meetupId, towns, canLookUp }: { meetupId: string; towns: Town[]; canLookUp: boolean }) {
   const trpc = useTRPC()
   const invalidate = useInvalidateMeetup()
   const [open, setOpen] = useState(false)
   const [lookup, setLookup] = useState<{ name: string; townId: number } | null>(null)
-  const fair = useQuery(trpc.meetups.fairAreas.queryOptions({ meetupId, averageWeight: 0 }))
-  const towns = (fair.data ? [...fair.data.areas, ...fair.data.closestMisses] : []).filter((a) => !a.isMidpoint)
   const found = useQuery(
     trpc.venues.find.queryOptions(
       { meetupId, name: lookup?.name ?? '', townId: lookup?.townId ?? 1 },
