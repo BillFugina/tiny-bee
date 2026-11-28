@@ -286,12 +286,16 @@ export const plannerTools = {
       return {
         estimated: result.estimated,
         searchedTowns: result.searchedAreas,
+        alsoSearchedNearHalfwayPoint: result.nearHalfway,
         venues: result.venues.map((v) => ({
           venueToken: v.token,
           name: v.name,
           category: v.category,
           town: v.town,
           address: v.address,
+          openingHours: v.hours,
+          website: v.website,
+          features: v.features,
           longestMinutes: v.longest,
           averageMinutes: v.average,
           peopleOverTheirLimit: v.overLimitCount,
