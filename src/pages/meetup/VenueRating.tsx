@@ -6,12 +6,6 @@ import { useTRPC } from '../../lib/trpc'
 
 type Rating = NonNullable<inferRouterOutputs<AppRouter>['venues']['ratings']['ratings'][string]>
 
-/**
- * Google bills every lookup and its terms don't allow storing what comes back,
- * so ratings live only in this page's memory, for half an hour.
- */
-const RATINGS_STALE_MS = 30 * 60_000
-
 /** Google stars and prices for venues on screen, keyed by place id (search) or item id (shortlist). */
 export function useVenueRatings(meetupId: string, venueTokens: string[], itemIds: string[] = []) {
   const trpc = useTRPC()
@@ -21,8 +15,13 @@ export function useVenueRatings(meetupId: string, venueTokens: string[], itemIds
       { meetupId, venueTokens, itemIds },
       {
         enabled: !!available.data?.ratings && venueTokens.length + itemIds.length > 0,
-        staleTime: RATINGS_STALE_MS,
-        gcTime: 2 * RATINGS_STALE_MS,
+        // Google's terms don't allow caching ratings or prices, so they're held
+        // only while on screen and dropped as soon as nothing shows them. While
+        // shown they aren't fetched again on focus, since Google bills each lookup.
+        staleTime: Infinity,
+        gcTime: 0,
+        refetchOnWindowFocus: false,
+        refetchOnReconnect: false,
         retry: false,
       },
     ),
