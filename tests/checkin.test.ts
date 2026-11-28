@@ -268,6 +268,26 @@ describe.skipIf(!url)('check-in against Postgres', () => {
       expect.objectContaining({ kind: 'budget', detail: 'Ana secret: under $25' }),
     ])
 
+    // The planner learns only whether Ana's exact address is on and saved, never the point.
+    await db
+      .update(meetupMember)
+      .set({ exactLat: 35.4321, exactLng: -79.8765 })
+      .where(and(eq(meetupMember.meetupId, meetupId), eq(meetupMember.userId, ana.id)))
+    const withExact = await runPlannerTool(
+      { db, towns, meetupId, userId: ana.id, exactAddressOffered: true },
+      'get_meetup',
+      {},
+    )
+    expect(JSON.parse(withExact.content).me.exactAddress).toEqual({ offered: true, saved: true })
+    expect(withExact.content).not.toMatch(/35\.4321|79\.8765/)
+    const benOff = await runPlannerTool(
+      { db, towns, meetupId, userId: ben.id, exactAddressOffered: false },
+      'get_meetup',
+      {},
+    )
+    expect(JSON.parse(benOff.content).me.exactAddress).toEqual({ offered: false, saved: false })
+    expect(benOff.content).not.toMatch(/35\.4321|79\.8765/)
+
     // Ben can't remove Ana's note even with its id.
     const noteId = JSON.parse(anaView.content).me.privateNotes[0].id
     const removal = await runPlannerTool({ db, towns, meetupId, userId: ben.id }, 'remove_constraint', {
