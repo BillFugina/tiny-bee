@@ -326,6 +326,14 @@ export const meetupMember = pgTable(
     startLng: doublePrecision('start_lng'),
     maxMinutes: integer('max_minutes'),
     /**
+     * An optional, more exact start the member picked from an address search,
+     * rounded to 3 decimals (about 100 m). Only drive times use it; nobody else
+     * is ever shown it, and the address itself is never stored. Cleared when the
+     * member removes it or picks a different starting town.
+     */
+    exactLat: doublePrecision('exact_lat'),
+    exactLng: doublePrecision('exact_lng'),
+    /**
      * The lease on this member's check-in: who holds it (a token per turn)
      * and when it was last renewed. A running turn renews it often; one left
      * unrenewed (a crashed function) can be taken over after a few minutes.
@@ -341,6 +349,11 @@ export const meetupMember = pgTable(
     check(
       'meetup_member_start_complete',
       sql`num_nonnulls(${t.startTownId}, ${t.startLabel}, ${t.startLat}, ${t.startLng}, ${t.maxMinutes}) in (0, 5)`,
+    ),
+    // An exact start is both coordinates or neither, and only on top of a town.
+    check(
+      'meetup_member_exact_complete',
+      sql`num_nonnulls(${t.exactLat}, ${t.exactLng}) in (0, 2) and (${t.exactLat} is null or ${t.startLat} is not null)`,
     ),
   ],
 )
@@ -493,7 +506,8 @@ export const meetupInvite = pgTable(
  * Drive times already fetched from the routing service, so a page load or a
  * slider move doesn't pay for the same trip twice. Keyed by rounded
  * coordinates (5 decimals, about a metre), not by member, so nothing here says
- * who drives where. minutes is null when the service found no route.
+ * who drives where. A member's exact start can be an origin here; its rows are
+ * deleted when the member removes it or moves. minutes is null when the service found no route.
  */
 export const travelTime = pgTable(
   'travel_time',

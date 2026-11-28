@@ -1,0 +1,3 @@
+ALTER TABLE "meetup_member" ADD COLUMN "exact_lat" double precision;--> statement-breakpoint
+ALTER TABLE "meetup_member" ADD COLUMN "exact_lng" double precision;--> statement-breakpoint
+ALTER TABLE "meetup_member" ADD CONSTRAINT "meetup_member_exact_complete" CHECK (num_nonnulls("meetup_member"."exact_lat", "meetup_member"."exact_lng") in (0, 2) and ("meetup_member"."exact_lat" is null or "meetup_member"."start_lat" is not null));

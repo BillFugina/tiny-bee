@@ -22,6 +22,10 @@ works today and what's planned.
 - **Real driving times:** the finalists are scored on road times from
   Geoapify's route matrix, not straight-line distance. See
   [How drive times work](#how-drive-times-work).
+- **Exact address (optional):** a member can pick their street address from a
+  search, so their drive times start from home instead of the town's center.
+  Only a point rounded to about 100 m is kept, never the address, and nobody
+  else sees it. See [Exact addresses](#exact-addresses).
 - **Shortlist:** members add towns from the ranked list, with notes.
 - **Vote:** anonymous ranked-choice (instant-runoff) with an optional deadline.
   Every member ranks the whole shortlist, by dragging or with arrows. Members
@@ -124,8 +128,8 @@ clear misses, and keeps about 15 finalists. Only then does it ask for real
 times: one matrix of members x finalists, through a `TravelTimeProvider`.
 
 In the app that provider is Geoapify's Route Matrix API (`server/routing/`,
-plain fetch, no SDK), driving without traffic. Only town coordinates go out,
-never names. Trips already priced are kept in the `travel_time` table for 30
+plain fetch, no SDK), driving without traffic. Only coordinates go out (towns,
+plus any member's optional exact start), never names. Trips already priced are kept in the `travel_time` table for 30
 days, keyed by rounded coordinates rather than by member, so page loads and
 slider moves only pay for trips nobody has asked about yet. A typical meetup
 costs well under 200 of the free plan's 3,000 daily credits the first time and
@@ -139,6 +143,26 @@ Geoapify and OpenStreetMap credit, which sits under the list and in the footer.
 The estimates still choose the finalists, so a place the estimates rank badly
 (say, across water with no bridge) can be dropped before real times are
 fetched. The result is the fairest of the places checked.
+
+### Exact addresses
+
+Once a member has a starting town, they can open "Use my exact address for drive
+times" under it and pick their address from Geoapify's Address Autocomplete
+(`server/places/address.ts`). The lookup runs on the server, so the key stays
+out of the browser and Geoapify never sees the member's IP address. Suggestions
+are limited to 60 km around their town. The browser waits for three characters
+and a short pause before each lookup, and each member is held to 30 lookups a
+minute, since every lookup costs 1 of the same 3,000 daily credits.
+
+Only the picked point is saved, rounded to 3 decimals (about 100 m), in
+`meetup_member.exact_lat` and `exact_lng`. The address text is never stored.
+Other members, the meetup page and the planner see only the town. The exact
+point is used only as the member's origin for real drive times: the midpoint and
+the towns considered still come from everyone's town, so the midpoint can't be
+worked back to anyone's home, and when the page falls back to straight-line
+estimates it uses the town too. Removing the address, or picking another town,
+clears the point and deletes cached trips from it. Without `GEOAPIFY_API_KEY`
+the option doesn't appear.
 
 ### How the check-in stays private
 
