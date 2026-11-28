@@ -1,6 +1,7 @@
 import { initTRPC, TRPCError } from '@trpc/server'
 import superjson from 'superjson'
 import { ZodError } from 'zod'
+import type { TravelTimeProvider } from '../domain/index.js'
 import type { PlannerConfig, PlannerModel } from './agent/model.js'
 import { afterResponse, type LiveUpdates } from './live/live.js'
 import type { Db } from './db/client.js'
@@ -25,6 +26,8 @@ export interface Context {
   live?: LiveUpdates
   /** Sends invite emails. Absent in tests that don't need it. */
   email?: EmailSender
+  /** Real drive times, or null/absent to use estimates from straight-line distance. */
+  travelTimes?: TravelTimeProvider | null
 }
 
 const t = initTRPC.context<Context>().create({

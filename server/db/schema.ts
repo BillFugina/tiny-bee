@@ -488,3 +488,20 @@ export const meetupInvite = pgTable(
     index('meetup_invite_sender_idx').on(t.invitedBy, t.createdAt),
   ],
 )
+
+/**
+ * Drive times already fetched from the routing service, so a page load or a
+ * slider move doesn't pay for the same trip twice. Keyed by rounded
+ * coordinates (5 decimals, about a metre), not by member, so nothing here says
+ * who drives where. minutes is null when the service found no route.
+ */
+export const travelTime = pgTable(
+  'travel_time',
+  {
+    origin: text('origin').notNull(),
+    destination: text('destination').notNull(),
+    minutes: doublePrecision('minutes'),
+    fetchedAt: timestamp('fetched_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [primaryKey({ columns: [t.origin, t.destination] })],
+)

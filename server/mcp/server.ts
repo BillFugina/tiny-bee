@@ -2,6 +2,7 @@ import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
 import type { CallToolResult, ToolAnnotations } from '@modelcontextprotocol/sdk/types.js'
 import { TRPCError } from '@trpc/server'
 import { z } from 'zod'
+import type { TravelTimeProvider } from '../../domain/index.js'
 import { castBallotInput, createMeetupInput } from '../../shared/schemas.js'
 import { plannerTools, type PlannerToolName, type ToolContext } from '../agent/tools.js'
 import type { Db } from '../db/client.js'
@@ -22,6 +23,8 @@ export interface McpContext {
   origin: string | null
   /** Tells members' open pages to refresh after a change. */
   live?: LiveUpdates
+  /** Real drive times, or null/absent to use estimates. */
+  travelTimes?: TravelTimeProvider | null
 }
 
 const INSTRUCTIONS = `tiny-bee helps a group pick a place to meet that's a fair drive for everyone. You are acting for one member, the person who connected you.
@@ -100,6 +103,7 @@ export function createMcpServer(ctx: McpContext): McpServer {
     meetupId: id,
     userId: ctx.userId,
     origin: ctx.origin,
+    travelTimes: ctx.travelTimes,
   })
 
   server.registerTool(

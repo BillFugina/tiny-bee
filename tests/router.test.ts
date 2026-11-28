@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import { and, eq, inArray } from 'drizzle-orm'
-import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
+import type { TravelTimeProvider } from '../domain/index.js'
 import { createDb, type Db } from '../server/db/client.js'
 import { meetupMember, user } from '../server/db/schema.js'
 import { createTownDirectory } from '../server/places/directory.js'
@@ -139,6 +140,31 @@ describe.skipIf(!url)('meetups against Postgres', () => {
     for (let i = 1; i < fair.areas.length; i++) {
       expect(fair.areas[i]!.longest).toBeGreaterThanOrEqual(fair.areas[i - 1]!.longest)
     }
+  })
+
+  it('scores finalists on real drive times when a provider is set, and falls back to estimates if it fails', async () => {
+    const { id: meetupId } = await as(me).meetups.create({ title: 'Real roads' })
+    await as(friend).meetups.join({ meetupId })
+    await as(me).meetups.setMyStart({ meetupId, townId: 1, maxMinutes: 90 })
+    await as(friend).meetups.setMyStart({ meetupId, townId: 3, maxMinutes: 90 })
+
+    // Every trip takes 42 minutes on these "roads".
+    const flat: TravelTimeProvider = { matrix: async (o, d) => o.map(() => d.map(() => 42)) }
+    const real = await createCaller({ db, user: me, towns, travelTimes: flat }).meetups.fairAreas({ meetupId })
+    expect(real.estimated).toBe(false)
+    expect(real.areas.length).toBeGreaterThan(0)
+    for (const area of real.areas) expect(area.times.map((t) => t.minutes)).toEqual([42, 42])
+
+    const down: TravelTimeProvider = {
+      matrix: async () => {
+        throw new Error('routing is down')
+      },
+    }
+    const errors = vi.spyOn(console, 'error').mockImplementation(() => {})
+    const fallback = await createCaller({ db, user: me, towns, travelTimes: down }).meetups.fairAreas({ meetupId })
+    errors.mockRestore()
+    expect(fallback.estimated).toBe(true)
+    expect(fallback.areas.length).toBeGreaterThan(0)
   })
 
   it('offers the closest misses when nowhere fits everyone', async () => {

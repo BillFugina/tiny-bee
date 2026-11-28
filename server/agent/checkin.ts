@@ -11,6 +11,7 @@ import type { TownDirectory } from '../places/directory.js'
 import type { ModelRequest, ModelResponse, PlannerConfig, PlannerModel } from './model.js'
 import { PLANNER_SYSTEM_PROMPT } from './prompt.js'
 import { plannerToolDefinitions, runPlannerTool } from './tools.js'
+import type { TravelTimeProvider } from '../../domain/index.js'
 
 type MessageParam = Anthropic.Beta.Messages.BetaMessageParam
 type ContentBlock = Anthropic.Beta.Messages.BetaContentBlock
@@ -145,6 +146,8 @@ export async function sendCheckin(
   userId: string,
   /** The app's public origin, for the invite link; null leaves the link as a path. */
   origin: string | null = null,
+  /** Real drive times for the planner's fair-areas tool, or null for estimates. */
+  travelTimes: TravelTimeProvider | null = null,
 ) {
   const { meetupId } = input
   await requireMember(db, meetupId, userId)
@@ -188,7 +191,7 @@ export async function sendCheckin(
     const messages: MessageParam[] = history.map((m) => ({ role: m.role, content: m.content }) as MessageParam)
     messages.push({ role: 'user', content: userContent })
 
-    const toolCtx = { db, towns, meetupId, userId, origin }
+    const toolCtx = { db, towns, meetupId, userId, origin, travelTimes }
 
     for (let step = 0; ; step++) {
       if (step >= MAX_STEPS) throw plannerFailed('The planner took too many steps on that one.')

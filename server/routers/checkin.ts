@@ -11,6 +11,14 @@ export const checkinRouter = router({
   send: meetupChangeProcedure
     .input(checkinSendInput)
     .mutation(({ ctx, input }) =>
-      sendCheckin(ctx.db, ctx.towns, ctx.planner ?? null, input, ctx.user.id, ctx.origin ?? null),
+      sendCheckin(
+        ctx.db,
+        ctx.towns,
+        ctx.planner ?? null,
+        input,
+        ctx.user.id,
+        ctx.origin ?? null,
+        ctx.travelTimes ?? null,
+      ),
     ),
 })
