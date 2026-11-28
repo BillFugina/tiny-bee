@@ -50,8 +50,10 @@ export const setExactStartInput = meetupIdInput.extend({
 
 /** Most places a shortlist can hold, so a ballot stays quick to rank. */
 export const SHORTLIST_MAX = 8
-/** Search results rated at once: the venues shown. */
-export const VENUES_RATED = 8
+/** Venues shown per page of a search, and looked up on Google at once. */
+export const VENUE_PAGE = 10
+/** Most venues one search shows, after pressing "Show more". */
+export const VENUES_MAX = 40
 /** Longest a vote can stay open. */
 export const VOTING_MAX_DAYS = 30
 
@@ -155,6 +157,8 @@ export const VENUE_KIND_LABEL: Record<VenueKind, string> = {
 export const venueSearchInput = meetupIdInput.extend({
   kind: z.enum(VENUE_KINDS),
   averageWeight: z.number().min(0).max(1).default(0),
+  /** How many to show: a page, or more after "Show more". */
+  limit: z.number().int().min(VENUE_PAGE).max(VENUES_MAX).multipleOf(VENUE_PAGE).default(VENUE_PAGE),
 })
 
 /** A venue from a search, as the signed token the search handed out. */
@@ -167,7 +171,7 @@ export const addVenueInput = meetupIdInput.extend({
 
 /** Venues on screen to show Google ratings for: search results by token, shortlisted venues by id. */
 export const venueRatingsInput = meetupIdInput.extend({
-  venueTokens: z.array(venueTokenField).max(VENUES_RATED).default([]),
+  venueTokens: z.array(venueTokenField).max(VENUE_PAGE).default([]),
   itemIds: z.array(z.uuid()).max(SHORTLIST_MAX).default([]),
 })
 export type VenueRatingsInput = z.infer<typeof venueRatingsInput>

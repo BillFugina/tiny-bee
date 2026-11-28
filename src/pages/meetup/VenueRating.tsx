@@ -1,32 +1,45 @@
-import { useQuery } from '@tanstack/react-query'
+import { useQueries, useQuery } from '@tanstack/react-query'
 import type { inferRouterOutputs } from '@trpc/server'
 import type { AppRouter } from '../../../server/routers/index.js'
+import { VENUE_PAGE } from '../../../shared/schemas'
 import { StarIcon } from '../../components/icons'
 import { useTRPC } from '../../lib/trpc'
 
 type Rating = NonNullable<inferRouterOutputs<AppRouter>['venues']['ratings']['ratings'][string]>
 
-/** Google stars, prices and descriptions for venues on screen, keyed by place id (search) or item id (shortlist). */
+/**
+ * Google stars, prices and descriptions for venues on screen, keyed by place
+ * id (search) or item id (shortlist). Search results are looked up a page at
+ * a time, so "Show more" only looks up the new page.
+ */
 export function useVenueRatings(meetupId: string, venueTokens: string[], itemIds: string[] = []) {
   const trpc = useTRPC()
   const available = useQuery(trpc.venues.available.queryOptions())
-  const ratings = useQuery(
-    trpc.venues.ratings.queryOptions(
-      { meetupId, venueTokens, itemIds },
-      {
-        enabled: !!available.data?.ratings && venueTokens.length + itemIds.length > 0,
-        // Google's terms don't allow caching its place details, so they're held
-        // only while on screen and dropped as soon as nothing shows them. While
-        // shown they aren't fetched again on focus, since Google bills each lookup.
-        staleTime: Infinity,
-        gcTime: 0,
-        refetchOnWindowFocus: false,
-        refetchOnReconnect: false,
-        retry: false,
-      },
+  const pages: { venueTokens: string[]; itemIds: string[] }[] = []
+  for (let i = 0; i < venueTokens.length; i += VENUE_PAGE) {
+    pages.push({ venueTokens: venueTokens.slice(i, i + VENUE_PAGE), itemIds: [] })
+  }
+  if (itemIds.length) pages.push({ venueTokens: [], itemIds })
+  const results = useQueries({
+    queries: pages.map((page) =>
+      trpc.venues.ratings.queryOptions(
+        { meetupId, ...page },
+        {
+          enabled: !!available.data?.ratings,
+          // Google's terms don't allow caching its place details, so they're
+          // held only while on screen and dropped as soon as nothing shows
+          // them. While shown they aren't fetched again on focus, since Google
+          // bills each lookup.
+          staleTime: Infinity,
+          gcTime: 0,
+          refetchOnWindowFocus: false,
+          refetchOnReconnect: false,
+          retry: false,
+        },
+      ),
     ),
-  )
-  return ratings.data?.ratings ?? {}
+  })
+  return Object.assign({}, ...results.map((r) => r.data?.ratings ?? {})) as Record<string, Rating | null>
 }
 
 const count = new Intl.NumberFormat('en-US')

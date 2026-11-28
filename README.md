@@ -180,7 +180,9 @@ Places API (`server/places/venues.ts`), using the same `GEOAPIFY_API_KEY` and
 daily credits as drive times (1 credit per 20 places). A search looks within
 8 km of the three fairest areas, keeps places confirmed to suit everyone first,
 then scores the finalists on everyone's drive time the same way as the towns.
-Each place is placed in its nearest town, and the winning venue settles the
+It asks for 40 places per area (2 credits each) and shows 10 at a time, with
+each area getting an even share; "Show more places" adds 10 more, up to 40,
+without reshuffling the ones already shown. Each place is placed in its nearest town, and the winning venue settles the
 town. The Favor slider changes which towns are searched, and the page says where
 it looked. Each venue shows what the map lists: kind or cuisine, address,
 opening hours, website and features.

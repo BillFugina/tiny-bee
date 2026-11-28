@@ -13,7 +13,7 @@ import {
   type TravelTimeProvider,
   type VenueFacts,
 } from '../../domain/index.js'
-import { VENUES_RATED, type VenueKind, type VenueNeed } from '../../shared/schemas.js'
+import { VENUE_PAGE, type VenueKind, type VenueNeed } from '../../shared/schemas.js'
 import type { Db } from '../db/client.js'
 import { shortlistItem } from '../db/schema.js'
 import type { VenueTools } from '../places/configuredVenues.js'
@@ -30,14 +30,15 @@ import { explainNoSlot, insertWithSlot, isUniqueViolation, listItems, requirePla
 const AREAS_SEARCHED = 3
 /** How far around each area's center to look, in km. */
 const SEARCH_RADIUS_KM = 8
-/** Places asked for per area: 20 is one Geoapify credit. */
-const PER_AREA = 20
+/**
+ * Places asked for per area: 20 is one Geoapify credit, so this is two. It's
+ * the same however many are shown, so "Show more" never changes the pool.
+ */
+const PER_AREA = 40
 /** With fewer matches than this after the must-have filter, look again without it. */
 const ENOUGH_FILTERED = 6
-/** Venues that get real drive times, picked by estimates first. */
-const REAL_TIMES_FOR = 12
-/** Venues shown, each of which can get a Google rating. */
-const VENUES_SHOWN = VENUES_RATED
+/** Venues per page that get real drive times, picked by estimates first. */
+const REAL_TIMES_PER_PAGE = 12
 /** A venue belongs to the nearest town within this many km. */
 const TOWN_RADIUS_KM = 25
 
@@ -80,7 +81,7 @@ export async function searchVenues(
   towns: TownDirectory,
   tools: VenueTools | null | undefined,
   travelTimes: TravelTimeProvider | null | undefined,
-  input: { meetupId: string; kind: VenueKind; averageWeight: number },
+  input: { meetupId: string; kind: VenueKind; averageWeight: number; limit: number },
   userId: string,
   allow: Allow = defaultAllow,
 ) {
@@ -88,7 +89,14 @@ export async function searchVenues(
   const { search, secret } = needSearch(tools)
   const computed = await computeFairAreas(db, towns, input, travelTimes)
   if (!computed.result) {
-    return { ready: computed.ready.length, searchedAreas: [], nearHalfway: false, estimated: true, venues: [] }
+    return {
+      ready: computed.ready.length,
+      searchedAreas: [],
+      nearHalfway: false,
+      estimated: true,
+      more: false,
+      venues: [],
+    }
   }
   limit(allow, userId)
   const areas = pickAreas(computed.result)
@@ -142,14 +150,17 @@ export async function searchVenues(
     lng: p.venue.lng,
     source: 'place',
   })
-  // Estimates pick who gets real drive times, within each area, so the fairest
-  // area's places can't take every slot. Places confirmed to suit everyone get
-  // first claim on an area's slots, so a closer place with unknown details
-  // can't crowd them out. Slots an area can't fill go to the others.
+  // The list comes in pages of VENUE_PAGE, and each page is worked out only
+  // from the pages before it, so pressing "Show more" adds places below and
+  // never reshuffles the ones already on screen.
   const prune = (list: typeof usable, keep: number) =>
     list.length && keep > 0
       ? pruneCandidates(computed.travelers, list.map(asCandidate), { averageWeight: input.averageWeight, keep })
       : []
+  // Estimates pick who gets real drive times, within each area, so the fairest
+  // area's places can't take every slot. Places confirmed to suit everyone get
+  // first claim on an area's slots, so a closer place with unknown details
+  // can't crowd them out. Slots an area can't fill go to the others.
   const pickForArea = (inArea: typeof usable, keep: number) => {
     const confirmed = prune(
       inArea.filter((p) => p.fits === 'yes'),
@@ -163,38 +174,55 @@ export async function searchVenues(
       ),
     ]
   }
-  const byArea = areas.map((_, i) => usable.filter((p) => p.area === i))
-  const timeQuota = Math.ceil(REAL_TIMES_FOR / Math.max(1, byArea.filter((list) => list.length).length))
-  const firstPick = byArea.map((inArea) => pickForArea(inArea, timeQuota))
-  const picked = new Set(firstPick.flat().map((c) => c.id))
-  const spare = REAL_TIMES_FOR - picked.size
-  const finalists = [
-    ...firstPick.flat(),
-    ...(spare > 0
-      ? pickForArea(
-          usable.filter((p) => !picked.has(p.venue.placeId)),
-          spare,
-        )
-      : []),
-  ].slice(0, REAL_TIMES_FOR)
-  const { scored, estimated } = await scoreWithTimes(computed, finalists, travelTimes, input.averageWeight)
+  const pickFinalists = (pool: typeof usable, count: number) => {
+    const byArea = areas.map((_, i) => pool.filter((p) => p.area === i))
+    const quota = Math.ceil(count / Math.max(1, byArea.filter((list) => list.length).length))
+    const first = byArea.flatMap((inArea) => pickForArea(inArea, quota))
+    const picked = new Set(first.map((c) => c.id))
+    const spare = count - picked.size
+    const rest =
+      spare > 0
+        ? pickForArea(
+            pool.filter((p) => !picked.has(p.venue.placeId)),
+            spare,
+          )
+        : []
+    return [...first, ...rest].slice(0, count)
+  }
 
   const byId = new Map(usable.map((p) => [p.venue.placeId, p]))
-  const names = new Map(computed.members.map((m) => [m.userId, m.name]))
-  const myMust = mine.filter((n) => n.strength === 'must').map((n) => n.need)
-  const listedPlaces = new Set(listed.map((i) => i.venuePlaceId).filter(Boolean))
-  const ranked = spreadAcrossAreas(
-    rankVenues(
-      scored.map((area) => ({
+  type Scored = Awaited<ReturnType<typeof scoreWithTimes>>['scored'][number]
+  const shown: Scored[] = []
+  let waiting: Scored[] = []
+  const used = new Set<string>()
+  let estimated = false
+  for (let page = 0; page < input.limit / VENUE_PAGE; page++) {
+    const pool = usable.filter((p) => !used.has(p.venue.placeId))
+    const finalists = pickFinalists(pool, REAL_TIMES_PER_PAGE)
+    for (const c of finalists) used.add(c.id)
+    if (!finalists.length && !waiting.length) break
+    const timed = await scoreWithTimes(computed, finalists, travelTimes, input.averageWeight)
+    estimated ||= timed.estimated
+    const ranked = rankVenues(
+      [...waiting, ...timed.scored].map((area) => ({
         area,
         from: byId.get(area.candidate.id)!.area,
         facts: byId.get(area.candidate.id)!.venue.facts,
         score: area.score,
       })),
       group,
-    ),
-    VENUES_SHOWN,
-  )
+    )
+    const pageShown = spreadAcrossAreas(ranked, VENUE_PAGE)
+    const onPage = new Set(pageShown)
+    shown.push(...pageShown.map((v) => v.area))
+    // Timed places that missed this page wait for the next one.
+    waiting = ranked.filter((v) => !onPage.has(v)).map((v) => v.area)
+  }
+  const more = shown.length >= input.limit && (waiting.length > 0 || usable.some((p) => !used.has(p.venue.placeId)))
+
+  const names = new Map(computed.members.map((m) => [m.userId, m.name]))
+  const myMust = mine.filter((n) => n.strength === 'must').map((n) => n.need)
+  const listedPlaces = new Set(listed.map((i) => i.venuePlaceId).filter(Boolean))
 
   return {
     ready: computed.ready.length,
@@ -202,7 +230,9 @@ export async function searchVenues(
     /** One search was around the halfway point, which has no town of its own. */
     nearHalfway: areas.some((a) => a.isMidpoint),
     estimated,
-    venues: ranked.map(({ area }) => {
+    /** More places can be shown with a higher limit. */
+    more,
+    venues: shown.map((area) => {
       const { venue, town } = byId.get(area.candidate.id)!
       return {
         token: signVenue(secret, {

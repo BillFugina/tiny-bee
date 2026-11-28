@@ -295,7 +295,7 @@ describe.skipIf(!url)('venues against Postgres', () => {
     const many: VenueSearch = {
       async near({ center }) {
         centers.add(`${center.lat},${center.lng}`)
-        return Array.from({ length: 10 }, (_, i) => ({
+        return Array.from({ length: 15 }, (_, i) => ({
           placeId: `p${i}@${center.lat},${center.lng}`,
           name: `Place ${i} at ${center.lat},${center.lng}`,
           address: null,
@@ -316,8 +316,20 @@ describe.skipIf(!url)('venues against Postgres', () => {
       kind: 'restaurant',
     })
     expect(centers.size).toBeGreaterThan(1)
+    expect(result.venues).toHaveLength(10)
     const shown = new Set(result.venues.map((v) => v.name.split(' at ')[1]))
     expect(shown.size).toBe(centers.size)
+    expect(result.more).toBe(true)
+
+    // "Show more" adds a page below and leaves the first page as it was.
+    const more = await as(me, { search: many, ratings: null, secret: 'test-secret' }).venues.search({
+      meetupId,
+      kind: 'restaurant',
+      limit: 20,
+    })
+    expect(more.venues).toHaveLength(20)
+    expect(more.venues.slice(0, 10).map((v) => v.placeId)).toEqual(result.venues.map((v) => v.placeId))
+    expect(new Set(more.venues.map((v) => v.placeId)).size).toBe(20)
   })
 
   it('lets a member add their own place, which may not suit everyone when someone has a must-have', async () => {

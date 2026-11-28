@@ -9,6 +9,8 @@ import {
   venueNameField,
   VENUE_KIND_LABEL,
   VENUE_KINDS,
+  VENUE_PAGE,
+  VENUES_MAX,
   type VenueKind,
 } from '../../../shared/schemas'
 import { CheckIcon, ClockIcon, MapPinIcon, PlusIcon, SearchIcon } from '../../components/icons'
@@ -46,11 +48,15 @@ export function VenueFinder(props: {
   const { meetupId, averageWeight } = props
   const trpc = useTRPC()
   const [kind, setKind] = useState<VenueKind>('restaurant')
+  const [shown, setShown] = useState<{ key: string; limit: number }>({ key: '', limit: VENUE_PAGE })
+  // A new kind or ranking starts again from one page.
+  const searchKey = `${kind}:${averageWeight}`
+  const limit = shown.key === searchKey ? shown.limit : VENUE_PAGE
   const available = useQuery(trpc.venues.available.queryOptions())
   const shortlist = useQuery(trpc.shortlist.list.queryOptions({ meetupId }))
   const search = useQuery(
     trpc.venues.search.queryOptions(
-      { meetupId, kind, averageWeight },
+      { meetupId, kind, averageWeight, limit },
       {
         enabled: !!available.data?.search,
         staleTime: SEARCH_STALE_MS,
@@ -142,6 +148,16 @@ export function VenueFinder(props: {
             </li>
           ))}
         </ol>
+        {search.data.more && limit < VENUES_MAX ? (
+          <button
+            type="button"
+            className="button button--soft button--block venues__more"
+            disabled={search.isPlaceholderData}
+            onClick={() => setShown({ key: searchKey, limit: limit + VENUE_PAGE })}
+          >
+            {search.isPlaceholderData ? 'Loading more…' : 'Show more places'}
+          </button>
+        ) : null}
         {search.data.estimated ? (
           <p className="muted small">Venue drive times are rough estimates from distance right now.</p>
         ) : null}

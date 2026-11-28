@@ -10,6 +10,7 @@ import {
   venueNeedsField,
   venueTokenField,
   VENUE_KINDS,
+  VENUE_PAGE,
 } from '../../shared/schemas.js'
 import type { TravelTimeProvider } from '../../domain/index.js'
 import type { Db } from '../db/client.js'
@@ -280,7 +281,7 @@ export const plannerTools = {
         ctx.towns,
         ctx.venues,
         ctx.travelTimes,
-        { meetupId: ctx.meetupId, kind, averageWeight: averageWeight ?? 0 },
+        { meetupId: ctx.meetupId, kind, averageWeight: averageWeight ?? 0, limit: VENUE_PAGE },
         ctx.userId,
       )
       return {
