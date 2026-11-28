@@ -9,6 +9,7 @@ import { memberConstraint } from '../db/schema.js'
 import { fairAreas, getMeetup, setMyStart } from '../meetups/meetups.js'
 import { addItem, viewShortlist } from '../meetups/shortlist.js'
 import { voteStatus } from '../meetups/vote.js'
+import { configuredAddressSearch } from '../places/configuredAddress.js'
 import { townLabel, type TownDirectory } from '../places/directory.js'
 
 /**
@@ -25,6 +26,8 @@ export interface ToolContext {
   origin?: string | null
   /** Real drive times, or null/absent to use estimates. */
   travelTimes?: TravelTimeProvider | null
+  /** Whether the exact-address option is on; absent reads it from the env. */
+  exactAddressOffered?: boolean
 }
 
 /** Most private notes a member can keep, so one chat can't grow without end. */
@@ -54,7 +57,7 @@ export function listConstraints(db: Db, meetupId: string, userId: string) {
 export const plannerTools = {
   get_meetup: tool({
     description:
-      "The meetup's title and phase, this member's own start, drive limit and private notes, and who else is in the group (names and starting towns only).",
+      "The meetup's title and phase, this member's own start, drive limit, private notes and whether they've added an exact address, and who else is in the group (names and starting towns only).",
     input: noInput,
     async run(ctx) {
       const meetup = await getMeetup(ctx.db, ctx.meetupId, ctx.userId)
@@ -67,6 +70,11 @@ export const plannerTools = {
           role: me.role,
           start: me.start?.label ?? null,
           maxMinutes: me.maxMinutes,
+          // Only whether the option is on and used; the point itself never reaches the model.
+          exactAddress: {
+            offered: ctx.exactAddressOffered ?? configuredAddressSearch() !== null,
+            saved: meetup.myExactStart,
+          },
           privateNotes: await listConstraints(ctx.db, ctx.meetupId, ctx.userId),
         },
         // Others by name and town only. Their limits and notes are theirs.
