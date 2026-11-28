@@ -18,7 +18,7 @@ import {
   uuid,
 } from 'drizzle-orm/pg-core'
 import type { InstantRunoffResult, VenueFacts } from '../../domain/index.js'
-import { NEED_STRENGTHS, VENUE_NEEDS } from '../../shared/schemas.js'
+import type { NeedStrength, VenueNeed } from '../../shared/schemas.js'
 
 const timestamps = {
   createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
@@ -350,6 +350,13 @@ export const meetupMember = pgTable(
      */
     checkinBusySince: timestamp('checkin_busy_since', { withTimezone: true }),
     checkinClaim: uuid('checkin_claim'),
+    /**
+     * What this member needs from a venue, private to them and their planner.
+     * The group's venues are filtered on every member's must-haves together,
+     * so nobody can tell whose need left a place out. One column, so a save
+     * replaces the whole list in one write and two saves can't interleave.
+     */
+    venueNeeds: jsonb('venue_needs').$type<{ need: VenueNeed; strength: NeedStrength }[]>().notNull().default([]),
   },
   (t) => [
     primaryKey({ columns: [t.meetupId, t.userId] }),
@@ -555,30 +562,4 @@ export const travelTime = pgTable(
     fetchedAt: timestamp('fetched_at', { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [primaryKey({ columns: [t.origin, t.destination] })],
-)
-
-export const venueNeed = pgEnum('venue_need', VENUE_NEEDS)
-export const needStrength = pgEnum('need_strength', NEED_STRENGTHS)
-
-/**
- * What one member needs from a venue, private to them and their planner. The
- * group's venue list is filtered on every member's must-haves together, so
- * nobody can tell whose need left a place out.
- */
-export const memberVenueNeed = pgTable(
-  'member_venue_need',
-  {
-    meetupId: uuid('meetup_id').notNull(),
-    userId: text('user_id').notNull(),
-    need: venueNeed('need').notNull(),
-    strength: needStrength('strength').notNull(),
-  },
-  (t) => [
-    primaryKey({ columns: [t.meetupId, t.userId, t.need] }),
-    foreignKey({
-      columns: [t.meetupId, t.userId],
-      foreignColumns: [meetupMember.meetupId, meetupMember.userId],
-      name: 'member_venue_need_member_fk',
-    }).onDelete('cascade'),
-  ],
 )

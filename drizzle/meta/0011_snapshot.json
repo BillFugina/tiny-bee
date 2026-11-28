@@ -1,5 +1,5 @@
 {
-  "id": "7dc8dc67-da27-417e-a514-2f2ac0b35003",
+  "id": "1fecc3df-3ec7-4732-b9c7-700b8b50be2f",
   "prevId": "9af50579-b145-4dd9-9a37-437e9b0c139c",
   "version": "7",
   "dialect": "postgresql",
@@ -698,6 +698,13 @@
           "type": "uuid",
           "primaryKey": false,
           "notNull": false
+        },
+        "venue_needs": {
+          "name": "venue_needs",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'[]'::jsonb"
         }
       },
       "indexes": {
@@ -853,70 +860,6 @@
         }
       },
       "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {},
-      "isRLSEnabled": false
-    },
-    "public.member_venue_need": {
-      "name": "member_venue_need",
-      "schema": "",
-      "columns": {
-        "meetup_id": {
-          "name": "meetup_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "user_id": {
-          "name": "user_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "need": {
-          "name": "need",
-          "type": "venue_need",
-          "typeSchema": "public",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "strength": {
-          "name": "strength",
-          "type": "need_strength",
-          "typeSchema": "public",
-          "primaryKey": false,
-          "notNull": true
-        }
-      },
-      "indexes": {},
-      "foreignKeys": {
-        "member_venue_need_member_fk": {
-          "name": "member_venue_need_member_fk",
-          "tableFrom": "member_venue_need",
-          "tableTo": "meetup_member",
-          "columnsFrom": [
-            "meetup_id",
-            "user_id"
-          ],
-          "columnsTo": [
-            "meetup_id",
-            "user_id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {
-        "member_venue_need_meetup_id_user_id_need_pk": {
-          "name": "member_venue_need_meetup_id_user_id_need_pk",
-          "columns": [
-            "meetup_id",
-            "user_id",
-            "need"
-          ]
-        }
-      },
       "uniqueConstraints": {},
       "policies": {},
       "checkConstraints": {},
@@ -2585,34 +2528,12 @@
         "member"
       ]
     },
-    "public.need_strength": {
-      "name": "need_strength",
-      "schema": "public",
-      "values": [
-        "must",
-        "nice"
-      ]
-    },
     "public.shortlist_kind": {
       "name": "shortlist_kind",
       "schema": "public",
       "values": [
         "town",
         "venue"
-      ]
-    },
-    "public.venue_need": {
-      "name": "venue_need",
-      "schema": "public",
-      "values": [
-        "vegetarian",
-        "vegan",
-        "gluten_free",
-        "halal",
-        "kosher",
-        "wheelchair",
-        "dogs",
-        "outdoor_seating"
       ]
     }
   },
