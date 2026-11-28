@@ -1,6 +1,14 @@
 import { TRPCError } from '@trpc/server'
 import { and, count, desc, eq, sql } from 'drizzle-orm'
-import { estimatedTravelTimes, findFairAreas, geometricMedian, distanceKm, type Traveler } from '../../domain/index.js'
+import {
+  distanceKm,
+  estimatedTravelTimes,
+  findFairAreas,
+  geometricMedian,
+  type FairAreas,
+  type Traveler,
+  type TravelTimeProvider,
+} from '../../domain/index.js'
 import type { Db } from '../db/client.js'
 import { meetup, meetupMember, user } from '../db/schema.js'
 import { townLabel, type TownDirectory } from '../places/directory.js'
@@ -105,14 +113,17 @@ export async function setMyStart(
 }
 
 /**
- * The fairest places to meet, from everyone who has set a start. Travel times
- * are estimates from straight-line distance until a maps provider is wired in.
+ * The fairest places to meet, from everyone who has set a start. With a
+ * routing provider the finalists are scored on real drive times; without one,
+ * or if it fails, on estimates from straight-line distance, and `estimated`
+ * says which the caller got.
  */
 export async function fairAreas(
   db: Db,
   towns: TownDirectory,
   input: { meetupId: string; averageWeight: number },
   userId: string,
+  travelTimes?: TravelTimeProvider | null,
 ) {
   await requireMember(db, input.meetupId, userId)
   const members = await listMembers(db, input.meetupId)
@@ -135,14 +146,22 @@ export async function fairAreas(
     .near(center, reach)
     .map((t) => ({ id: String(t.id), name: townLabel(t), lat: t.lat, lng: t.lng }))
 
-  const result = await findFairAreas({
-    travelers,
-    places,
-    travelTimes: estimatedTravelTimes(),
-    averageWeight: input.averageWeight,
-  })
+  const find = (provider: TravelTimeProvider) =>
+    findFairAreas({ travelers, places, travelTimes: provider, averageWeight: input.averageWeight })
+  let result: FairAreas | undefined
+  let estimated = true
+  if (travelTimes) {
+    try {
+      result = await find(travelTimes)
+      estimated = false
+    } catch (error) {
+      // A routing outage or a spent quota shouldn't take the page down: fall back to estimates.
+      console.error('[routing] real drive times failed, using estimates:', error)
+    }
+  }
+  result ??= await find(estimatedTravelTimes())
 
-  const present = (area: (typeof result.areas)[number]) => ({
+  const present = (area: FairAreas['areas'][number]) => ({
     id: area.candidate.id,
     name: area.candidate.name,
     isMidpoint: area.candidate.source === 'median',
@@ -160,7 +179,7 @@ export async function fairAreas(
   })
 
   return {
-    estimated: true,
+    estimated,
     ready: ready.length,
     waitingOn,
     areas: result.areas.slice(0, AREAS_SHOWN).map(present),

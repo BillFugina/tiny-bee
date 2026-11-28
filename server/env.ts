@@ -19,6 +19,8 @@ const schema = z.object({
   RESEND_API_KEY: z.string().min(1).optional(),
   // Optional: who emails come from. Must be on a domain verified in Resend.
   EMAIL_FROM: z.string().min(3).optional(),
+  // Optional: without a key, drive times are estimates from straight-line distance.
+  GEOAPIFY_API_KEY: z.string().min(1).optional(),
 })
 
 export type Env = z.infer<typeof schema>

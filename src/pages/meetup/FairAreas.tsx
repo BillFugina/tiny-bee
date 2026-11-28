@@ -82,9 +82,14 @@ export function FairAreas({ meetupId, aside }: { meetupId: string; aside?: React
         {fair.data.waitingOn.length ? (
           <p className="muted small">Not counted yet: {fair.data.waitingOn.join(', ')}.</p>
         ) : null}
-        <p className="muted small">
-          Drive times are rough estimates from distance. Real road times come once a maps service is added.
-        </p>
+        {fair.data.estimated ? (
+          <p className="muted small">Drive times are rough estimates from distance right now.</p>
+        ) : (
+          <p className="muted small">
+            Real road times without traffic, from <a href="https://www.geoapify.com/">Geoapify</a> with{' '}
+            <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> data.
+          </p>
+        )}
       </>
     )
   }

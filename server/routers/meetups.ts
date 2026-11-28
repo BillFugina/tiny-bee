@@ -29,5 +29,5 @@ export const meetupsRouter = router({
     .mutation(({ ctx, input }) => setMyStart(ctx.db, ctx.towns, input, ctx.user.id)),
   fairAreas: protectedProcedure
     .input(fairAreasInput)
-    .query(({ ctx, input }) => fairAreas(ctx.db, ctx.towns, input, ctx.user.id)),
+    .query(({ ctx, input }) => fairAreas(ctx.db, ctx.towns, input, ctx.user.id, ctx.travelTimes)),
 })

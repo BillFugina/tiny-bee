@@ -3,6 +3,7 @@ import { TRPCError } from '@trpc/server'
 import { and, asc, count, eq } from 'drizzle-orm'
 import { z } from 'zod'
 import { DRIVE_LIMIT, PLAN_STEP_TARGETS, shortlistNoteField } from '../../shared/schemas.js'
+import type { TravelTimeProvider } from '../../domain/index.js'
 import type { Db } from '../db/client.js'
 import { memberConstraint } from '../db/schema.js'
 import { fairAreas, getMeetup, setMyStart } from '../meetups/meetups.js'
@@ -22,6 +23,8 @@ export interface ToolContext {
   userId: string
   /** The app's public origin, for the invite link; null gives a path instead. */
   origin?: string | null
+  /** Real drive times, or null/absent to use estimates. */
+  travelTimes?: TravelTimeProvider | null
 }
 
 /** Most private notes a member can keep, so one chat can't grow without end. */
@@ -157,7 +160,7 @@ export const plannerTools = {
 
   get_fair_areas: tool({
     description:
-      "Areas that are fairest on estimated driving time for everyone who has set a start, with each person's time. Lists who hasn't set a start yet.",
+      "Areas that are fairest on driving time for everyone who has set a start, with each person's time. Lists who hasn't set a start yet. estimated is true when times are rough estimates from distance rather than real road times.",
     input: z.strictObject({
       averageWeight: z
         .number()
@@ -172,6 +175,7 @@ export const plannerTools = {
         ctx.towns,
         { meetupId: ctx.meetupId, averageWeight: averageWeight ?? 0 },
         ctx.userId,
+        ctx.travelTimes,
       )
       // Each person's time stays (the whole group sees it), but only this
       // member's own limit goes to the model.

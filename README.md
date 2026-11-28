@@ -19,6 +19,9 @@ works today and what's planned.
   time they must leave. Other members see only a town.
 - **Fair areas:** towns ranked by the longest single drive, with a slider that
   blends in the group's average drive, and every member's time shown.
+- **Real driving times:** the finalists are scored on road times from
+  Geoapify's route matrix, not straight-line distance. See
+  [How drive times work](#how-drive-times-work).
 - **Shortlist:** members add towns from the ranked list, with notes.
 - **Vote:** anonymous ranked-choice (instant-runoff) with an optional deadline.
   Every member ranks the whole shortlist, by dragging or with arrows. Members
@@ -40,8 +43,6 @@ works today and what's planned.
 
 From the MVP scope, not built yet:
 
-- **Real driving times:** a route-matrix call for the finalists. Times today are
-  estimates from straight-line distance.
 - **Venues:** search for real venues in the top areas and shortlist those, not
   just towns.
 - **Decision output:** a calendar invite (.ics) with each member's directions.
@@ -114,6 +115,31 @@ read them. The prerendered home page becomes `dist/index.html`, and the empty ap
 shell moves to `dist/app.html`, which `vercel.json` serves for every other route.
 `public/robots.txt` and `public/llms.txt` point agents at these pages.
 
+### How drive times work
+
+The fairness engine (`domain/fairness/engine.ts`) never asks a maps service to
+search everywhere. It takes the midpoint of everyone's start plus the towns
+around the group, estimates every trip from straight-line distance to drop the
+clear misses, and keeps about 15 finalists. Only then does it ask for real
+times: one matrix of members x finalists, through a `TravelTimeProvider`.
+
+In the app that provider is Geoapify's Route Matrix API (`server/routing/`,
+plain fetch, no SDK), driving without traffic. Only town coordinates go out,
+never names. Trips already priced are kept in the `travel_time` table for 30
+days, keyed by rounded coordinates rather than by member, so page loads and
+slider moves only pay for trips nobody has asked about yet. A typical meetup
+costs well under 200 of the free plan's 3,000 daily credits the first time and
+nothing after that.
+
+If Geoapify fails or the key is missing, the page falls back to the estimates
+and says so under the list (`estimated: true` in the API and the planner's
+tool), so a routing outage never takes the page down. The free plan asks for
+Geoapify and OpenStreetMap credit, which sits under the list and in the footer.
+
+The estimates still choose the finalists, so a place the estimates rank badly
+(say, across water with no bridge) can be dropped before real times are
+fetched. The result is the fairest of the places checked.
+
 ### How the check-in stays private
 
 Each member's chat and notes are stored under that member and only ever read
@@ -176,8 +202,8 @@ members, not from the operator.
 | Hosting  | Vercel: static SPA on the CDN, API as functions, a preview per branch          |
 | CI       | GitHub Actions: lint, format, typecheck, migrations, drift check, tests, build |
 
-Ably (live updates) and Resend (email) sit behind small adapters. Later: Inngest
-(durable workflows) behind one too.
+Ably (live updates), Resend (email) and Geoapify (drive times) sit behind small
+adapters. Later: Inngest (durable workflows) behind one too.
 
 ## Layout
 
@@ -188,6 +214,7 @@ server/meetups/ meetup logic the routers call: members, shortlist, vote
 server/agent/   the private check-in: planner prompt, tools and turn loop
 server/mcp/     the MCP server for members' own agents (wraps the planner tools)
 server/email/   the email adapter (Resend or the log) and the email templates
+server/routing/ drive times: the Geoapify adapter and the travel_time cache
 shared/         zod schemas used by both the browser and the server
 domain/         pure logic with no I/O: the fairness engine and the instant-runoff count
 src/            React app
@@ -242,7 +269,10 @@ CI fails if the schema and the migrations disagree.
    links and invites. Verify the sending domain in Resend first and give the
    key sending access only. `EMAIL_FROM` changes the sender (default
    `tiny-bee <noreply@notify.billfugina.com>`).
-7. Push a branch: Vercel builds a preview, the build migrates that preview's
+7. Optional: add `GEOAPIFY_API_KEY` for Production and Preview for real
+   driving times. Make a free Geoapify account and project, and copy the
+   project's API key. Without it, drive times are estimates from distance.
+8. Push a branch: Vercel builds a preview, the build migrates that preview's
    Neon branch (`npm run vercel-build`), and the PR gets a link.
 
 ## Scripts
