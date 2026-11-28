@@ -67,6 +67,8 @@ export function ExactAddress({ meetupId }: { meetupId: string }) {
   }
 
   const typedEnough = query.length >= ADDRESS_QUERY_MIN
+  // Suggestions for older text stay hidden until the debounce catches up, so a click can't save a stale address.
+  const current = showSuggestions && typedEnough && text.trim() === query
   return (
     <div className="start-form exact-address">
       <div className="autocomplete">
@@ -88,7 +90,7 @@ export function ExactAddress({ meetupId }: { meetupId: string }) {
             onBlur={() => setTimeout(() => setShowSuggestions(false), 150)}
           />
         </div>
-        {showSuggestions && suggestions.data?.length ? (
+        {current && suggestions.data?.length ? (
           <ul className="suggestions" role="listbox" aria-label="Matching addresses">
             {suggestions.data.map((s) => (
               <li key={s.id}>
@@ -111,7 +113,7 @@ export function ExactAddress({ meetupId }: { meetupId: string }) {
             ))}
           </ul>
         ) : null}
-        {showSuggestions && typedEnough && suggestions.data?.length === 0 ? (
+        {current && suggestions.data?.length === 0 ? (
           <span className="muted small">No addresses match near your town.</span>
         ) : null}
         {suggestions.error ? <span className="error">{suggestions.error.message}</span> : null}
