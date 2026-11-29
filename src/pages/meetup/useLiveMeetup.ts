@@ -49,6 +49,8 @@ export function useLiveMeetup(meetupId: string) {
           trpc.meetups.pathKey(),
           trpc.shortlist.pathKey(),
           trpc.vote.pathKey(),
+          // The calendar file and Google link carry the time, so a time change refreshes them too.
+          trpc.calendar.pathKey(),
           trpc.invites.list.pathKey(),
           trpc.venues.shortlistTimes.pathKey(),
         ]) {
