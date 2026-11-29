@@ -4,6 +4,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { TIME_CHANGES_MAX } from '../shared/schemas.js'
 import { createDb, type Db } from '../server/db/client.js'
 import { calendarInvite, meetup, user } from '../server/db/schema.js'
+import { CLAIM_LEASE_MS } from '../server/meetups/calendar.js'
 import { EmailError, logOnlyEmail, type Email, type EmailSender } from '../server/email/email.js'
 import { createTownDirectory } from '../server/places/directory.js'
 import { appRouter } from '../server/routers/index.js'
@@ -206,7 +207,7 @@ describe.skipIf(!url)('calendar invites against Postgres', () => {
     const as = callers(box.sender)
     const { meetupId, west, mid } = await votingMeetup(as, 'Repeat key')
     await as(organizer).calendar.setTime({ meetupId, startsAt: inADay(), timeZone: NY, durationMinutes: 120 })
-    box.fail(() => new EmailError('Idempotency key already used', 409))
+    box.fail(() => new EmailError('Idempotency key already used', 409, 'invalid_idempotent_request'))
     await everyoneVotes(as, meetupId, [west, mid])
     box.fail(null)
     await as(ana).vote.status({ meetupId })
@@ -216,6 +217,48 @@ describe.skipIf(!url)('calendar invites against Postgres', () => {
       .from(calendarInvite)
       .where(and(eq(calendarInvite.meetupId, meetupId), eq(calendarInvite.sequence, 1)))
     expect(rows).toHaveLength(3)
+    expect(rows.every((r) => r.sentSequence === 1 && r.claimedAt === null)).toBe(true)
+  })
+
+  it('tries again when Resend is still busy with the same key', async () => {
+    const box = outbox()
+    const as = callers(box.sender)
+    const { meetupId, west, mid } = await votingMeetup(as, 'Busy key')
+    await as(organizer).calendar.setTime({ meetupId, startsAt: inADay(), timeZone: NY, durationMinutes: 120 })
+    box.fail(() => new EmailError('Request in progress', 409, 'concurrent_idempotent_requests'))
+    await everyoneVotes(as, meetupId, [west, mid])
+    expect(await db.select().from(calendarInvite).where(eq(calendarInvite.meetupId, meetupId))).toHaveLength(0)
+    box.fail(null)
+    await as(ana).vote.status({ meetupId })
+    expect(box.sent).toHaveLength(3)
+  })
+
+  it('takes over a claim whose request died mid-send, but not a live one', async () => {
+    const box = outbox()
+    const as = callers(box.sender)
+    const { meetupId, west, mid } = await votingMeetup(as, 'Dead claim')
+    // The vote closes with no time yet, so nothing is due.
+    await everyoneVotes(as, meetupId, [west, mid])
+    // A request claimed Ana and Ben for version 1 and stopped before sending:
+    // Ana's claim is old, Ben's is fresh (that request may still be running).
+    await db
+      .update(meetup)
+      .set({ startsAt: inADay(), timeZone: NY, calendarSequence: 1 })
+      .where(eq(meetup.id, meetupId))
+    const stale = new Date(Date.now() - CLAIM_LEASE_MS - 60_000)
+    await db.insert(calendarInvite).values([
+      { meetupId, userId: ana.id, sequence: 1, claimedAt: stale },
+      { meetupId, userId: ben.id, sequence: 1, claimedAt: new Date() },
+    ])
+
+    await as(organizer).vote.status({ meetupId })
+    expect(box.sent.map((e) => e.to).sort()).toEqual([organizer.email, ana.email].sort())
+    expect(box.sent.every((e) => !e.subject.startsWith('Updated'))).toBe(true)
+    const rows = await db.select().from(calendarInvite).where(eq(calendarInvite.meetupId, meetupId))
+    const byUser = new Map(rows.map((r) => [r.userId, r]))
+    expect(byUser.get(ana.id)).toMatchObject({ sentSequence: 1, claimedAt: null })
+    expect(byUser.get(ben.id)?.sentSequence).toBeNull()
+    expect(byUser.get(ben.id)?.claimedAt).not.toBeNull()
   })
 
   it('sends nothing, and keeps nothing, while email only goes to the log', async () => {

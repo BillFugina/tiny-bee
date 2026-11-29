@@ -1,5 +1,5 @@
 import { TRPCError } from '@trpc/server'
-import { and, eq, isNull, lt, or, sql } from 'drizzle-orm'
+import { and, eq, isNotNull, isNull, lt, or, sql } from 'drizzle-orm'
 import type { TravelTimeProvider } from '../../domain/index.js'
 import { TIME_CHANGES_MAX, type SetMeetupTimeInput } from '../../shared/schemas.js'
 import { buildIcs, directionsUrl, googleCalendarUrl, type CalendarEvent } from '../calendar/ics.js'
@@ -62,8 +62,8 @@ interface DecidedPlan {
   place: { id: string; name: string; location: string; lat: number; lng: number }
 }
 
-/** The decided place and time, or null while either is missing. */
-async function decidedPlan(db: Db, meetupId: string): Promise<DecidedPlan | null> {
+/** The decided meetup's time, with no place lookup yet, or null while the place or time is missing. */
+async function decidedTime(db: Db, meetupId: string) {
   const [row] = await db
     .select({
       title: meetup.title,
@@ -77,7 +77,18 @@ async function decidedPlan(db: Db, meetupId: string): Promise<DecidedPlan | null
     .from(meetup)
     .where(eq(meetup.id, meetupId))
   if (!row || row.phase !== 'decided' || !row.result?.winner || !row.startsAt || !row.timeZone) return null
-  const winner = (await listItems(db, meetupId)).find((item) => item.id === row.result!.winner)
+  return { ...row, winnerId: row.result.winner, startsAt: row.startsAt, timeZone: row.timeZone }
+}
+
+/** The decided place and time, or null while either is missing. */
+async function decidedPlan(
+  db: Db,
+  meetupId: string,
+  known?: NonNullable<Awaited<ReturnType<typeof decidedTime>>>,
+): Promise<DecidedPlan | null> {
+  const row = known ?? (await decidedTime(db, meetupId))
+  if (!row) return null
+  const winner = (await listItems(db, meetupId)).find((item) => item.id === row.winnerId)
   if (!winner) return null
   const name = winner.kind === 'venue' && winner.venueName ? winner.venueName : winner.label
   const location =
@@ -94,7 +105,6 @@ async function decidedPlan(db: Db, meetupId: string): Promise<DecidedPlan | null
     place: { id: winner.id, name, location, lat: winner.lat, lng: winner.lng },
   }
 }
-
 /** "Saturday, Dec 5, 7:00 PM EST", in the meetup's own time zone. */
 export function formatWhen(date: Date, timeZone: string): string {
   return new Intl.DateTimeFormat('en-US', {
@@ -170,25 +180,48 @@ export async function myCalendar(db: Db, deps: CalendarDeps, meetupId: string, u
 }
 
 /**
+ * How long a claim may sit unsettled before a later call takes it over. Longer
+ * than any request runs (including its after-response work), so a live send is
+ * never taken over; a request that died mid-send is picked up on a later page
+ * load. A takeover reuses the same idempotency key, so if the dead request had
+ * in fact sent the email, Resend won't send it again (it remembers keys for 24 hours).
+ */
+export const CLAIM_LEASE_MS = 15 * 60_000
+
+/**
  * Emails each member the invite they haven't had yet: the first one once the
  * meetup is decided and timed, and an update after the time changes. Safe to
  * call often and from several requests at once: a member's row is claimed
- * before their email goes out, and a send that fails gives the row back so a
- * later call tries again. Does nothing when email only goes to the log, so
- * turning on a key later still sends everyone their invite.
+ * before their email goes out and settled after; a send that fails for a
+ * reason that may pass gives the row back, and a claim whose request died is
+ * taken over once its lease runs out. Does nothing when email only goes to the
+ * log, so turning on a key later still sends everyone their invite.
  */
-export async function deliverCalendarInvites(db: Db, deps: CalendarDeps, meetupId: string): Promise<number> {
+export async function deliverCalendarInvites(
+  db: Db,
+  deps: CalendarDeps,
+  meetupId: string,
+  now = new Date(),
+): Promise<number> {
   const { email, origin } = deps
   if (!email?.delivers || !origin) return 0
-  const plan = await decidedPlan(db, meetupId)
-  if (!plan) return 0
+  // Cheap checks first: this runs on every results page load, and almost
+  // always there's nobody left to send to.
+  const timed = await decidedTime(db, meetupId)
+  if (!timed) return 0
+  const sequence = timed.sequence
+  const stale = new Date(now.getTime() - CLAIM_LEASE_MS)
+  const claimable = or(
+    isNull(calendarInvite.sequence),
+    lt(calendarInvite.sequence, sequence),
+    lt(calendarInvite.claimedAt, stale),
+  )
 
   const due = await db
     .select({
       userId: meetupMember.userId,
       email: user.email,
       startLabel: meetupMember.startLabel,
-      sentSequence: calendarInvite.sequence,
     })
     .from(meetupMember)
     .innerJoin(user, eq(user.id, meetupMember.userId))
@@ -196,26 +229,24 @@ export async function deliverCalendarInvites(db: Db, deps: CalendarDeps, meetupI
       calendarInvite,
       and(eq(calendarInvite.meetupId, meetupMember.meetupId), eq(calendarInvite.userId, meetupMember.userId)),
     )
-    .where(
-      and(
-        eq(meetupMember.meetupId, meetupId),
-        or(isNull(calendarInvite.sequence), lt(calendarInvite.sequence, plan.sequence)),
-      ),
-    )
+    .where(and(eq(meetupMember.meetupId, meetupId), claimable))
   if (due.length === 0) return 0
 
-  const claimed: typeof due = []
+  const plan = await decidedPlan(db, meetupId, timed)
+  if (!plan) return 0
+
+  const claimed: Array<(typeof due)[number] & { sentSequence: number | null }> = []
   for (const member of due) {
     const [row] = await db
       .insert(calendarInvite)
-      .values({ meetupId, userId: member.userId, sequence: plan.sequence })
+      .values({ meetupId, userId: member.userId, sequence, claimedAt: now, sentAt: now })
       .onConflictDoUpdate({
         target: [calendarInvite.meetupId, calendarInvite.userId],
-        set: { sequence: plan.sequence, sentAt: new Date() },
-        setWhere: lt(calendarInvite.sequence, plan.sequence),
+        set: { sequence, claimedAt: now, sentAt: now },
+        setWhere: or(lt(calendarInvite.sequence, sequence), lt(calendarInvite.claimedAt, stale)),
       })
-      .returning({ userId: calendarInvite.userId })
-    if (row) claimed.push(member)
+      .returning({ sentSequence: calendarInvite.sentSequence })
+    if (row) claimed.push({ ...member, sentSequence: row.sentSequence })
   }
   if (claimed.length === 0) return 0
 
@@ -228,11 +259,10 @@ export async function deliverCalendarInvites(db: Db, deps: CalendarDeps, meetupI
 
   const when = formatWhen(plan.start, plan.timeZone)
   const url = `${origin}/m/${meetupId}`
-  const stamp = new Date()
   let sent = 0
   for (const member of claimed) {
     const drive = driveLine(drives.minutes.get(member.userId), member.startLabel, drives.estimated)
-    const event = eventFor(plan, origin, drive, stamp)
+    const event = eventFor(plan, origin, drive, now)
     try {
       await email.send(
         calendarInviteEmail({
@@ -246,28 +276,42 @@ export async function deliverCalendarInvites(db: Db, deps: CalendarDeps, meetupI
           ics: buildIcs(event),
           update: member.sentSequence !== null,
           // The same key for the same member and time, so a retry within a day can't send twice.
-          idempotencyKey: `calendar-${meetupId}-${member.userId}-${plan.sequence}`,
+          idempotencyKey: `calendar-${meetupId}-${member.userId}-${sequence}`,
         }),
       )
-      sent++
     } catch (error) {
-      // 409: Resend has already had this key, so this invite went out on an earlier try.
-      if (error instanceof EmailError && error.status === 409) {
+      if (alreadySent(error)) {
+        await settle(db, meetupId, member.userId, sequence, true)
         sent++
         continue
       }
       console.error(`[calendar] could not email an invite for meetup ${meetupId}:`, error)
       // Only a failure that may pass (rate limit, outage, network) is tried again
-      // later. A refused address keeps its row, so it isn't retried on every page load.
-      if (mayPass(error)) await giveBack(db, meetupId, member.userId, plan.sequence, member.sentSequence)
+      // later. A refused address is settled unsent, so it isn't retried on every
+      // page load; it gets the next version if the time changes.
+      if (mayPass(error)) await giveBack(db, meetupId, member.userId, sequence)
+      else await settle(db, meetupId, member.userId, sequence, false)
+      continue
     }
+    await settle(db, meetupId, member.userId, sequence, true)
+    sent++
   }
   return sent
 }
 
+/**
+ * Resend has already had this idempotency key with a different request (the
+ * file's timestamp differs on each try), so this invite went out on an earlier
+ * try. Not "concurrent_idempotent_requests": that one is still running and may
+ * yet fail, so it's treated like any failure that may pass.
+ */
+function alreadySent(error: unknown): boolean {
+  return error instanceof EmailError && error.status === 409 && error.code === 'invalid_idempotent_request'
+}
+
 function mayPass(error: unknown): boolean {
   if (!(error instanceof EmailError) || error.status === undefined) return true
-  return error.status === 429 || error.status >= 500
+  return error.status === 409 || error.status === 429 || error.status >= 500
 }
 
 export interface CalendarDeps {
@@ -289,13 +333,33 @@ export function sendCalendarInvitesLater(db: Db, deps: CalendarDeps, meetupId: s
   )
 }
 
-/** Puts a failed claim back the way it was, unless a newer time has claimed the row since. */
-async function giveBack(db: Db, meetupId: string, userId: string, claimed: number, previous: number | null) {
-  const mine = and(
+/** This request's claim on a member's row, so nothing it does touches a newer claim. */
+function myClaim(meetupId: string, userId: string, claimed: number) {
+  return and(
     eq(calendarInvite.meetupId, meetupId),
     eq(calendarInvite.userId, userId),
     eq(calendarInvite.sequence, claimed),
+    isNotNull(calendarInvite.claimedAt),
   )
-  if (previous === null) await db.delete(calendarInvite).where(mine)
-  else await db.update(calendarInvite).set({ sequence: previous }).where(mine)
+}
+
+/** Ends a claim: the email went out, or was refused for good and shouldn't be retried. */
+async function settle(db: Db, meetupId: string, userId: string, claimed: number, delivered: boolean) {
+  await db
+    .update(calendarInvite)
+    .set(delivered ? { claimedAt: null, sentSequence: claimed, sentAt: new Date() } : { claimedAt: null })
+    .where(myClaim(meetupId, userId, claimed))
+}
+
+/**
+ * Puts a failed claim back so a later call tries again: removed if nothing was
+ * ever sent, otherwise back to the last version sent.
+ */
+async function giveBack(db: Db, meetupId: string, userId: string, claimed: number) {
+  const mine = myClaim(meetupId, userId, claimed)
+  await db.delete(calendarInvite).where(and(mine, isNull(calendarInvite.sentSequence)))
+  await db
+    .update(calendarInvite)
+    .set({ sequence: sql`${calendarInvite.sentSequence}`, claimedAt: null })
+    .where(and(mine, isNotNull(calendarInvite.sentSequence)))
 }

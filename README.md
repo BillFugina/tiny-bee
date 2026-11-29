@@ -255,7 +255,8 @@ belong to other people.
 ### How calendar invites work
 
 The organizer sets an optional date, start time and length (two hours unless
-they pick another) in "When you meet", in their browser's time zone. Once the
+they pick another) in "When you meet", in their browser's time zone (a time
+already set keeps its own zone when changed). Once the
 vote has a winner and a time is set, every member is emailed an invite with a
 `meetup.ics` attached: the winning place, its address, the member's own drive
 time from where they start, and a directions link that opens from wherever
@@ -266,14 +267,23 @@ Invites go out when the vote closes (the organizer closes it, the last ballot
 comes in through the app or an agent, or the first page load after the
 deadline), and when the organizer sets the time after the vote. A vote that
 closes without a time waits for one. Changing the time sends an update with
-the same UID and a higher SEQUENCE, so calendars move the event instead of
-adding a second; the time can be set 10 times at most. A `calendar_invite` row
-per member is claimed before each email, so a member gets each version once
-even with several requests at a time. A send that hits a rate limit or an
-outage gives its row back and is tried on a later page load; a refused address
-is not retried. The file is written in UTC, so every calendar shows it in the
-reader's own zone. Without a `RESEND_API_KEY` no invites are emailed, but the
-download still works.
+the same UID and a higher SEQUENCE; the time can be set 10 times at most.
+Calendar apps that match events by UID when the file is opened (Apple
+Calendar, Outlook) move the event instead of adding a second. Not every app
+does, and an event added with the Google Calendar link has no UID to match, so
+the update email says to delete the old event and add the new one if it
+doesn't move.
+
+A `calendar_invite` row per member is claimed before each email and settled
+after it, so a member gets each version once even with several requests at a
+time. A send that hits a rate limit or an outage gives its row back and is
+tried on a later page load; a refused address is settled unsent and not
+retried until the time changes. If a request dies mid-send, its claim is taken
+over after 15 minutes; the retry reuses the idempotency key, so Resend won't
+send a second copy if the first did go out. The file is written in UTC, so
+every calendar shows it in the reader's own zone. When editing, the form shows
+and keeps the meetup's own time zone. Without a `RESEND_API_KEY` no invites
+are emailed, but the download still works.
 
 ### How the vote stays anonymous
 

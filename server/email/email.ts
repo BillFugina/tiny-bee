@@ -55,6 +55,12 @@ export class EmailError extends Error {
   constructor(
     message: string,
     readonly status?: number,
+    /**
+     * Resend's error name, like "invalid_idempotent_request" (this key was
+     * already used, so the email went out earlier) or
+     * "concurrent_idempotent_requests" (a request with this key is still running).
+     */
+    readonly code?: string,
   ) {
     super(message)
     this.name = 'EmailError'
@@ -113,7 +119,11 @@ export function resendEmail(apiKey: string, from: string, options: ResendOptions
           })
           if (response.ok) return
           const detail = await safeText(response)
-          lastError = new EmailError(`Resend refused the email: HTTP ${response.status} ${detail}`, response.status)
+          lastError = new EmailError(
+            `Resend refused the email: HTTP ${response.status} ${detail}`,
+            response.status,
+            errorName(detail),
+          )
           if (response.status !== 429 && response.status < 500) throw lastError
           retryAfterMs = retryAfter(response)
         } catch (error) {
@@ -138,6 +148,19 @@ function retryAfter(response: Response): number | undefined {
   if (!value) return undefined
   const seconds = Number(value)
   return Number.isFinite(seconds) && seconds >= 0 ? seconds * 1000 : undefined
+}
+
+/** The "name" field of Resend's JSON error body, if there is one. */
+function errorName(body: string): string | undefined {
+  try {
+    const parsed: unknown = JSON.parse(body)
+    if (parsed && typeof parsed === 'object' && 'name' in parsed && typeof parsed.name === 'string') {
+      return parsed.name
+    }
+  } catch {
+    // Not JSON (or cut off); there's no name to read.
+  }
+  return undefined
 }
 
 async function safeText(response: Response): Promise<string> {

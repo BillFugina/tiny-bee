@@ -2,9 +2,9 @@ import { useMutation, useQuery } from '@tanstack/react-query'
 import type { inferRouterOutputs } from '@trpc/server'
 import { useState } from 'react'
 import { DEFAULT_MEETUP_MINUTES, MEETUP_LENGTHS } from '../../../shared/schemas'
+import { fromWallClock, wallClock } from '../../../shared/zonedTime'
 import type { AppRouter } from '../../../server/routers/index.js'
 import { CalendarIcon, ClockIcon } from '../../components/icons'
-import { dayKey } from '../../lib/closeVoting'
 import { useTRPC } from '../../lib/trpc'
 import { useInvalidateMeetup } from './useInvalidateMeetup'
 
@@ -74,12 +74,16 @@ function TimeForm(props: {
       },
     }),
   )
-  const start = props.when ? new Date(props.when.startsAt) : null
-  const [date, setDate] = useState(start ? dayKey(start) : '')
-  const [time, setTime] = useState(start ? clock(start) : '19:00')
+  const browserZone = Intl.DateTimeFormat().resolvedOptions().timeZone
+  // A time already set stays in the meetup's own zone, even when the organizer
+  // edits it from somewhere else; a new one is in the organizer's zone.
+  const timeZone = props.when?.timeZone ?? browserZone
+  const shown = props.when ? wallClock(new Date(props.when.startsAt), timeZone) : null
+  const [date, setDate] = useState(shown?.date ?? '')
+  const [time, setTime] = useState(shown?.time ?? '19:00')
   const [length, setLength] = useState(props.when?.durationMinutes ?? DEFAULT_MEETUP_MINUTES)
   const [error, setError] = useState<string | null>(null)
-  const today = dayKey(new Date())
+  const today = wallClock(new Date(), timeZone).date
 
   const submit = () => {
     setError(null)
@@ -87,13 +91,11 @@ function TimeForm(props: {
       setError('Pick a date and a time')
       return
     }
-    // The browser's own zone: the organizer is setting the time where they are.
-    const startsAt = new Date(`${date}T${time}`)
-    if (Number.isNaN(startsAt.getTime()) || startsAt.getTime() <= Date.now()) {
+    const startsAt = fromWallClock(date, time, timeZone)
+    if (!startsAt || startsAt.getTime() <= Date.now()) {
       setError('Pick a time in the future')
       return
     }
-    const timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone
     save.mutate({ meetupId: props.meetupId, startsAt, timeZone, durationMinutes: length })
   }
 
@@ -113,6 +115,9 @@ function TimeForm(props: {
         </p>
       ) : props.decided ? (
         <p className="muted small">Everyone gets an updated calendar invite by email.</p>
+      ) : null}
+      {timeZone !== browserZone ? (
+        <p className="muted small">Times are in the meetup's time zone, {timeZone.replace(/_/g, ' ')}.</p>
       ) : null}
       <div className="when-card__fields">
         <label>
@@ -205,10 +210,6 @@ function describe(when: When): string {
     timeZoneName: 'short',
   })
   return `${day}, ${hours.formatRange(start, end)}`
-}
-
-function clock(d: Date): string {
-  return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`
 }
 
 function lengthLabel(minutes: number): string {

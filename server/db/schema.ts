@@ -564,10 +564,10 @@ export const meetupInvite = pgTable(
 )
 
 /**
- * Which calendar invite each member was last emailed. A row is written before
- * the email goes out, so two requests can't both send it, and removed again if
- * the send fails. sequence is the meetup's calendarSequence it was sent for; a
- * lower one means the time has changed since and the member gets an update.
+ * Which calendar invite each member has been sent. A row is claimed before the
+ * email goes out, so two requests can't both send it. sequence is the meetup's
+ * calendarSequence it was claimed for; a lower one means the time has changed
+ * since and the member gets an update.
  */
 export const calendarInvite = pgTable(
   'calendar_invite',
@@ -575,6 +575,15 @@ export const calendarInvite = pgTable(
     meetupId: uuid('meetup_id').notNull(),
     userId: text('user_id').notNull(),
     sequence: integer('sequence').notNull(),
+    /** The last version actually emailed, or null if none has gone out yet. */
+    sentSequence: integer('sent_sequence'),
+    /**
+     * Set while a request is sending this version, cleared once it's settled
+     * (sent, or refused for good). A claim left set for long means the request
+     * died mid-send, and a later call takes it over.
+     */
+    claimedAt: timestamp('claimed_at', { withTimezone: true }),
+    /** When the row last changed: the last claim or send. */
     sentAt: timestamp('sent_at', { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [

@@ -92,6 +92,13 @@
       "when": 1795962310428,
       "tag": "0012_calendar_invites",
       "breakpoints": true
+    },
+    {
+      "idx": 13,
+      "version": "7",
+      "when": 1795964295893,
+      "tag": "0013_calendar_invite_claims",
+      "breakpoints": true
     }
   ]
 }

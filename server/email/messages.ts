@@ -88,7 +88,7 @@ export function calendarInviteEmail(options: {
     ? `The time for "${title}" changed. It's now ${options.when}, at ${place}.`
     : `The group picked ${place} for "${title}". It's ${options.when}.`
   const attached = options.update
-    ? 'The updated calendar invite is attached. Open it to move the event in your calendar.'
+    ? 'The updated calendar invite is attached. Open it to update the event in your calendar. If you added the meetup with the Google Calendar link, delete that event and add this one instead.'
     : 'The calendar invite is attached. Open it to add the meetup to your calendar.'
   return {
     to: options.to,
