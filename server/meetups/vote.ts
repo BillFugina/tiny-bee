@@ -5,6 +5,7 @@ import { instantRunoff, type InstantRunoffResult } from '../../domain/index.js'
 import { VOTING_MAX_DAYS } from '../../shared/schemas.js'
 import type { Db } from '../db/client.js'
 import { ballot, ballotReceipt, meetup, meetupMember } from '../db/schema.js'
+import { meetupWhen } from './calendar.js'
 import { getMeetupState, requireMember, requireOrganizer } from './members.js'
 import { listItems } from './shortlist.js'
 import { rows } from './sql.js'
@@ -40,6 +41,10 @@ export async function voteStatus(db: Db, meetupId: string, userId: string, now =
     candidates: items.map((item) => ({ id: item.id, label: item.label })),
     canOpen: isOrganizer && state.phase === 'planning' && items.length >= 2,
     canClose: isOrganizer && state.phase === 'voting',
+    /** When the group meets, or null until the organizer sets it. */
+    when: meetupWhen(state),
+    /** The organizer can set or change the time; it's capped so members aren't flooded with updates. */
+    canSetTime: isOrganizer,
     result: result ? present(result, new Map(items.map((item) => [item.id, item.label]))) : null,
   }
 }

@@ -537,3 +537,33 @@ export async function shortlistTimes(
     })),
   }
 }
+
+/**
+ * Each member's drive to one place, by member id, for their own calendar
+ * invite. Members with no start are left out. Uses the same cached drive
+ * times as the shortlist, so it's free once the results page has loaded.
+ */
+export async function driveMinutesTo(
+  db: Db,
+  meetupId: string,
+  place: { id: string; name: string; lat: number; lng: number },
+  travelTimes: TravelTimeProvider | null | undefined,
+): Promise<{ minutes: Map<string, number>; estimated: boolean }> {
+  const ready = (await listMembers(db, meetupId)).filter(hasStart)
+  if (ready.length === 0) return { minutes: new Map(), estimated: !travelTimes }
+  const travelers: Traveler[] = ready.map((m) => ({
+    memberId: m.userId,
+    origin: { lat: m.startLat, lng: m.startLng },
+    maxMinutes: m.maxMinutes,
+  }))
+  const withExact: Traveler[] = ready.map((m, i) =>
+    m.exactLat != null && m.exactLng != null
+      ? { ...travelers[i]!, routeOrigin: { lat: m.exactLat, lng: m.exactLng } }
+      : travelers[i]!,
+  )
+  const candidate: Candidate = { id: place.id, name: place.name, lat: place.lat, lng: place.lng, source: 'place' }
+  const { scored, estimated } = await scoreWithTimes({ travelers, withExact }, [candidate], travelTimes, 0)
+  const minutes = new Map<string, number>()
+  for (const t of scored[0]?.times ?? []) minutes.set(t.memberId, Math.round(t.minutes))
+  return { minutes, estimated }
+}

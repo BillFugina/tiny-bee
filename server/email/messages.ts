@@ -66,3 +66,56 @@ export function inviteEmail(options: {
     idempotencyKey: options.idempotencyKey,
   }
 }
+
+export function calendarInviteEmail(options: {
+  to: string
+  title: string
+  place: string
+  /** The meetup's time, already written out in its own time zone. */
+  when: string
+  /** A line about this member's own drive, or null when they have no start. */
+  drive: string | null
+  directionsUrl: string
+  url: string
+  ics: string
+  /** True when this replaces an invite sent for an earlier time. */
+  update: boolean
+  idempotencyKey: string
+}): Email {
+  const title = clip(options.title, 80)
+  const place = clip(options.place, 80)
+  const lead = options.update
+    ? `The time for "${title}" changed. It's now ${options.when}, at ${place}.`
+    : `The group picked ${place} for "${title}". It's ${options.when}.`
+  const attached = options.update
+    ? 'The updated calendar invite is attached. Open it to move the event in your calendar.'
+    : 'The calendar invite is attached. Open it to add the meetup to your calendar.'
+  return {
+    to: options.to,
+    subject: `${options.update ? 'Updated: ' : ''}"${title}" at ${place}, ${options.when}`,
+    text: [
+      lead,
+      attached,
+      ...(options.drive ? ['', options.drive] : []),
+      `Directions: ${options.directionsUrl}`,
+      '',
+      `The meetup: ${options.url}`,
+      '',
+      "You got this because you're a member of this meetup on tiny-bee.",
+    ].join('\n'),
+    html: layout(
+      [
+        options.update
+          ? `The time for <strong>${escapeHtml(title)}</strong> changed. It's now ${escapeHtml(options.when)}, at ${escapeHtml(place)}.`
+          : `The group picked <strong>${escapeHtml(place)}</strong> for ${escapeHtml(title)}. It's ${escapeHtml(options.when)}.`,
+        escapeHtml(attached),
+        ...(options.drive ? [escapeHtml(options.drive)] : []),
+        `<a href="${escapeHtml(options.directionsUrl)}">Get directions</a>`,
+      ],
+      { label: 'Open the meetup', url: options.url },
+      "You got this because you're a member of this meetup on tiny-bee.",
+    ),
+    attachments: [{ filename: 'meetup.ics', content: options.ics }],
+    idempotencyKey: options.idempotencyKey,
+  }
+}

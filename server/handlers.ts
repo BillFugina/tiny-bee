@@ -145,6 +145,7 @@ export async function handleMcp(request: Request): Promise<Response> {
           live: live(),
           travelTimes: configuredTravelTimes(lazyDb),
           venues: configuredVenues(),
+          email: configuredEmail(),
         })
         const transport = new WebStandardStreamableHTTPServerTransport({
           sessionIdGenerator: undefined,

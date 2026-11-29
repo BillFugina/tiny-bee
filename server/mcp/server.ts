@@ -6,7 +6,9 @@ import type { TravelTimeProvider } from '../../domain/index.js'
 import { castBallotInput, createMeetupInput } from '../../shared/schemas.js'
 import { plannerTools, type PlannerToolName, type ToolContext } from '../agent/tools.js'
 import type { Db } from '../db/client.js'
+import type { EmailSender } from '../email/email.js'
 import { afterResponse, type LiveUpdates } from '../live/live.js'
+import { sendCalendarInvitesLater } from '../meetups/calendar.js'
 import { createMeetup, joinMeetup, listMyMeetups } from '../meetups/meetups.js'
 import { castBallot } from '../meetups/vote.js'
 import type { VenueTools } from '../places/configuredVenues.js'
@@ -28,6 +30,8 @@ export interface McpContext {
   travelTimes?: TravelTimeProvider | null
   /** Venue search and the key for its tokens, or null when switched off. */
   venues?: VenueTools | null
+  /** Emails calendar invites when this member's ballot closes the vote. */
+  email?: EmailSender
 }
 
 const INSTRUCTIONS = `tiny-bee helps a group pick a place to meet that's a fair drive for everyone. You are acting for one member, the person who connected you.
@@ -210,6 +214,7 @@ export function createMcpServer(ctx: McpContext): McpServer {
       run(async () => {
         try {
           const cast = await castBallot(ctx.db, { meetupId: id, ranking, token: ballotToken }, ctx.userId)
+          await sendCalendarInvitesLater(ctx.db, ctx, id)
           return changed(id, { ballotToken: cast.token, changed: cast.changed, ranked: ranking.length })
         } catch (error) {
           // The app's own wording points at the browser; an agent needs the token instead.

@@ -83,6 +83,37 @@ export const castBallotInput = meetupIdInput.extend({
 
 export const myBallotInput = meetupIdInput.extend({ token: ballotToken })
 
+// ---------------------------------------------------------------------------
+// When the group meets, for the calendar invite.
+// ---------------------------------------------------------------------------
+
+/** How long the meetup lasts, in minutes, as offered in the picker. 2 hours unless the organizer picks another. */
+export const MEETUP_LENGTHS = [60, 90, 120, 180, 240] as const
+export const DEFAULT_MEETUP_MINUTES = 120
+/** How often the organizer can set the time, so a meetup can't be used to flood members with updates. */
+export const TIME_CHANGES_MAX = 10
+
+/** True for a time zone this runtime knows, like "America/New_York". */
+export function isTimeZone(value: string): boolean {
+  try {
+    new Intl.DateTimeFormat('en-US', { timeZone: value })
+    return true
+  } catch {
+    return false
+  }
+}
+
+export const setMeetupTimeInput = meetupIdInput.extend({
+  startsAt: z.date(),
+  /** The organizer's own time zone, so emails show the meetup's local time. */
+  timeZone: z.string().min(1).max(64).refine(isTimeZone, 'Unknown time zone'),
+  durationMinutes: z
+    .number()
+    .int()
+    .refine((n) => (MEETUP_LENGTHS as readonly number[]).includes(n), 'Pick one of the lengths offered'),
+})
+export type SetMeetupTimeInput = z.infer<typeof setMeetupTimeInput>
+
 /** Longest message a member can send the planner. */
 export const CHECKIN_TEXT_MAX = 2000
 

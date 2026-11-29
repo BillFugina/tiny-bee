@@ -16,6 +16,14 @@ export interface Email {
    * remembers keys for 24 hours).
    */
   idempotencyKey?: string
+  /** Files sent with the email, like a calendar invite. The type comes from the file name. */
+  attachments?: EmailAttachment[]
+}
+
+export interface EmailAttachment {
+  filename: string
+  /** The file's text; the adapter encodes it for the provider. */
+  content: string
 }
 
 export interface EmailSender {
@@ -29,7 +37,10 @@ export interface EmailSender {
 export const logOnlyEmail: EmailSender = {
   delivers: false,
   async send(email) {
-    console.info(`[email] not sent (no RESEND_API_KEY) to ${email.to}: ${email.subject}\n${email.text}`)
+    const files = email.attachments?.length
+      ? `\n[attached: ${email.attachments.map((a) => a.filename).join(', ')}]`
+      : ''
+    console.info(`[email] not sent (no RESEND_API_KEY) to ${email.to}: ${email.subject}\n${email.text}${files}`)
   },
 }
 
@@ -80,6 +91,14 @@ export function resendEmail(apiKey: string, from: string, options: ResendOptions
         subject: email.subject,
         text: email.text,
         html: email.html,
+        ...(email.attachments?.length
+          ? {
+              attachments: email.attachments.map((a) => ({
+                filename: a.filename,
+                content: Buffer.from(a.content, 'utf8').toString('base64'),
+              })),
+            }
+          : {}),
       })
 
       let lastError: EmailError | undefined

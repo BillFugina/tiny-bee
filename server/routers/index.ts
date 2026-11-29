@@ -1,5 +1,6 @@
 import { checkHealth } from '../health.js'
 import { publicProcedure, router } from '../trpc.js'
+import { calendarRouter } from './calendar.js'
 import { checkinRouter } from './checkin.js'
 import { invitesRouter } from './invites.js'
 import { liveRouter } from './live.js'
@@ -11,6 +12,7 @@ import { voteRouter } from './vote.js'
 
 export const appRouter = router({
   health: publicProcedure.query(checkHealth),
+  calendar: calendarRouter,
   checkin: checkinRouter,
   /** Whether this server really sends email. Without a Resend key, sign-in links only go to the server log. */
   email: publicProcedure.query(({ ctx }) => ({ delivers: Boolean(ctx.email?.delivers) })),

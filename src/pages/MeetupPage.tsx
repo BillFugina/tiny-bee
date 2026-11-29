@@ -16,6 +16,7 @@ import {
 import { useTRPC } from '../lib/trpc'
 import { FairAreas } from './meetup/FairAreas'
 import { InvitePanel } from './meetup/InvitePanel'
+import { MeetupTime } from './meetup/MeetupTime'
 import { MoreTools } from './meetup/MoreTools'
 import { Planner } from './meetup/Planner'
 import { ReadyToVote } from './meetup/ReadyToVote'
@@ -202,6 +203,7 @@ function MemberView({ meetupId }: { meetupId: string }) {
               <aside className="discovery__side" aria-label="Shortlist">
                 <Shortlist meetupId={meetupId} />
                 <ReadyToVote meetupId={meetupId} />
+                <MeetupTime meetupId={meetupId} />
                 <VenueNeeds meetupId={meetupId} />
               </aside>
             }
@@ -214,6 +216,7 @@ function MemberView({ meetupId }: { meetupId: string }) {
       <>
         {phase === 'voting' && me ? <Vote meetupId={meetupId} userId={me.userId} /> : null}
         {phase === 'decided' ? <Results meetupId={meetupId} /> : null}
+        <MeetupTime meetupId={meetupId} />
         <MoreTools planner={planner} meetupId={meetupId} />
       </>
     )
