@@ -291,30 +291,47 @@ export const meetupPhase = pgEnum('meetup_phase', ['planning', 'voting', 'decide
 /** What a shortlist holds: towns, or venues in towns. One ballot never mixes the two. */
 export const shortlistKind = pgEnum('shortlist_kind', ['town', 'venue'])
 
-export const meetup = pgTable('meetup', {
-  id: uuid('id').primaryKey().defaultRandom(),
-  title: text('title').notNull(),
-  organizerId: text('organizer_id')
-    .notNull()
-    .references(() => user.id, { onDelete: 'cascade' }),
-  phase: meetupPhase('phase').notNull().default('planning'),
-  votingDeadline: timestamp('voting_deadline', { withTimezone: true }),
-  decidedAt: timestamp('decided_at', { withTimezone: true }),
-  /** The instant-runoff count, kept once voting closes so the reveal never changes. */
-  result: jsonb('result').$type<InstantRunoffResult>(),
-  /**
-   * How many places are on the shortlist. Every add and removal updates this
-   * row, so they queue behind each other and behind opening voting, and the
-   * cap and the two-place minimum are checked against the latest count.
-   */
-  shortlistCount: integer('shortlist_count').notNull().default(0),
-  /**
-   * Towns or venues, set by the first add and cleared when the shortlist
-   * empties, on the same locked update as the count, so the two can't mix.
-   */
-  shortlistKind: shortlistKind('shortlist_kind'),
-  ...timestamps,
-})
+export const meetup = pgTable(
+  'meetup',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    title: text('title').notNull(),
+    organizerId: text('organizer_id')
+      .notNull()
+      .references(() => user.id, { onDelete: 'cascade' }),
+    phase: meetupPhase('phase').notNull().default('planning'),
+    votingDeadline: timestamp('voting_deadline', { withTimezone: true }),
+    decidedAt: timestamp('decided_at', { withTimezone: true }),
+    /** The instant-runoff count, kept once voting closes so the reveal never changes. */
+    result: jsonb('result').$type<InstantRunoffResult>(),
+    /**
+     * How many places are on the shortlist. Every add and removal updates this
+     * row, so they queue behind each other and behind opening voting, and the
+     * cap and the two-place minimum are checked against the latest count.
+     */
+    shortlistCount: integer('shortlist_count').notNull().default(0),
+    /**
+     * Towns or venues, set by the first add and cleared when the shortlist
+     * empties, on the same locked update as the count, so the two can't mix.
+     */
+    shortlistKind: shortlistKind('shortlist_kind'),
+    /**
+     * When the group meets, set by the organizer, and the time zone they set it
+     * in (the meetup's local time in emails). Both or neither. Calendar invites
+     * go out once the vote has a winner and this is set.
+     */
+    startsAt: timestamp('starts_at', { withTimezone: true }),
+    timeZone: text('time_zone'),
+    durationMinutes: integer('duration_minutes').notNull().default(120),
+    /**
+     * Goes up each time the organizer sets the time, so a calendar invite sent
+     * for an older time is sent again as an update (the .ics SEQUENCE).
+     */
+    calendarSequence: integer('calendar_sequence').notNull().default(0),
+    ...timestamps,
+  },
+  (t) => [check('meetup_time_complete', sql`num_nonnulls(${t.startsAt}, ${t.timeZone}) in (0, 2)`)],
+)
 
 export const meetupMember = pgTable(
   'meetup_member',
@@ -543,6 +560,39 @@ export const meetupInvite = pgTable(
     }).onDelete('cascade'),
     index('meetup_invite_email_idx').on(t.meetupId, t.email, t.createdAt),
     index('meetup_invite_sender_idx').on(t.invitedBy, t.createdAt),
+  ],
+)
+
+/**
+ * Which calendar invite each member has been sent. A row is claimed before the
+ * email goes out, so two requests can't both send it. sequence is the meetup's
+ * calendarSequence it was claimed for; a lower one means the time has changed
+ * since and the member gets an update.
+ */
+export const calendarInvite = pgTable(
+  'calendar_invite',
+  {
+    meetupId: uuid('meetup_id').notNull(),
+    userId: text('user_id').notNull(),
+    sequence: integer('sequence').notNull(),
+    /** The last version actually emailed, or null if none has gone out yet. */
+    sentSequence: integer('sent_sequence'),
+    /**
+     * Set while a request is sending this version, cleared once it's settled
+     * (sent, or refused for good). A claim left set for long means the request
+     * died mid-send, and a later call takes it over.
+     */
+    claimedAt: timestamp('claimed_at', { withTimezone: true }),
+    /** When the row last changed: the last claim or send. */
+    sentAt: timestamp('sent_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.meetupId, t.userId] }),
+    foreignKey({
+      columns: [t.meetupId, t.userId],
+      foreignColumns: [meetupMember.meetupId, meetupMember.userId],
+      name: 'calendar_invite_member_fk',
+    }).onDelete('cascade'),
   ],
 )
 

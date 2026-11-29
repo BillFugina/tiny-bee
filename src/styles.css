@@ -2787,3 +2787,45 @@ button.close-chip:disabled {
   border-color: var(--accent);
   opacity: 0.5;
 }
+
+/* When the group meets, and adding it to a calendar. */
+.when-card__title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  font-size: 1.05rem;
+}
+.when-card__time {
+  margin: 0;
+  font-size: 1.05rem;
+  font-weight: 600;
+}
+.when-card__form,
+.when-card__calendar {
+  display: grid;
+  gap: 12px;
+}
+.when-card__form p,
+.when-card__calendar p {
+  margin: 0;
+}
+.when-card__fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+  gap: 10px;
+}
+.when-card select {
+  width: 100%;
+  font: inherit;
+  padding: 11px 14px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--input-border);
+  background: var(--surface-2);
+  color: var(--fg);
+}
+.when-card a.ghost-button {
+  display: inline-flex;
+  align-items: center;
+  text-decoration: none;
+}

@@ -16,6 +16,14 @@ export interface Email {
    * remembers keys for 24 hours).
    */
   idempotencyKey?: string
+  /** Files sent with the email, like a calendar invite. The type comes from the file name. */
+  attachments?: EmailAttachment[]
+}
+
+export interface EmailAttachment {
+  filename: string
+  /** The file's text; the adapter encodes it for the provider. */
+  content: string
 }
 
 export interface EmailSender {
@@ -29,7 +37,10 @@ export interface EmailSender {
 export const logOnlyEmail: EmailSender = {
   delivers: false,
   async send(email) {
-    console.info(`[email] not sent (no RESEND_API_KEY) to ${email.to}: ${email.subject}\n${email.text}`)
+    const files = email.attachments?.length
+      ? `\n[attached: ${email.attachments.map((a) => a.filename).join(', ')}]`
+      : ''
+    console.info(`[email] not sent (no RESEND_API_KEY) to ${email.to}: ${email.subject}\n${email.text}${files}`)
   },
 }
 
@@ -44,6 +55,12 @@ export class EmailError extends Error {
   constructor(
     message: string,
     readonly status?: number,
+    /**
+     * Resend's error name, like "invalid_idempotent_request" (this key was
+     * already used, so the email went out earlier) or
+     * "concurrent_idempotent_requests" (a request with this key is still running).
+     */
+    readonly code?: string,
   ) {
     super(message)
     this.name = 'EmailError'
@@ -80,6 +97,14 @@ export function resendEmail(apiKey: string, from: string, options: ResendOptions
         subject: email.subject,
         text: email.text,
         html: email.html,
+        ...(email.attachments?.length
+          ? {
+              attachments: email.attachments.map((a) => ({
+                filename: a.filename,
+                content: Buffer.from(a.content, 'utf8').toString('base64'),
+              })),
+            }
+          : {}),
       })
 
       let lastError: EmailError | undefined
@@ -94,7 +119,11 @@ export function resendEmail(apiKey: string, from: string, options: ResendOptions
           })
           if (response.ok) return
           const detail = await safeText(response)
-          lastError = new EmailError(`Resend refused the email: HTTP ${response.status} ${detail}`, response.status)
+          lastError = new EmailError(
+            `Resend refused the email: HTTP ${response.status} ${detail}`,
+            response.status,
+            errorName(detail),
+          )
           if (response.status !== 429 && response.status < 500) throw lastError
           retryAfterMs = retryAfter(response)
         } catch (error) {
@@ -119,6 +148,19 @@ function retryAfter(response: Response): number | undefined {
   if (!value) return undefined
   const seconds = Number(value)
   return Number.isFinite(seconds) && seconds >= 0 ? seconds * 1000 : undefined
+}
+
+/** The "name" field of Resend's JSON error body, if there is one. */
+function errorName(body: string): string | undefined {
+  try {
+    const parsed: unknown = JSON.parse(body)
+    if (parsed && typeof parsed === 'object' && 'name' in parsed && typeof parsed.name === 'string') {
+      return parsed.name
+    }
+  } catch {
+    // Not JSON (or cut off); there's no name to read.
+  }
+  return undefined
 }
 
 async function safeText(response: Response): Promise<string> {

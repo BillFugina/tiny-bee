@@ -10,6 +10,7 @@ export function useInvalidateMeetup() {
       queryClient.invalidateQueries({ queryKey: trpc.meetups.pathKey() }),
       queryClient.invalidateQueries({ queryKey: trpc.shortlist.pathKey() }),
       queryClient.invalidateQueries({ queryKey: trpc.vote.pathKey() }),
+      queryClient.invalidateQueries({ queryKey: trpc.calendar.pathKey() }),
       queryClient.invalidateQueries({ queryKey: trpc.invites.list.pathKey() }),
       // Not the venue search itself: each search costs map credits, so it reruns only when asked.
       queryClient.invalidateQueries({ queryKey: trpc.venues.shortlistTimes.pathKey() }),

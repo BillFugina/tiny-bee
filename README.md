@@ -42,6 +42,10 @@ works today and what's planned.
 - **Vote:** anonymous ranked-choice (instant-runoff) with an optional deadline.
   Every member ranks the whole shortlist, by dragging or with arrows. Members
   see turnout, not choices, and everyone sees the result when it closes.
+- **Calendar invite:** the organizer sets when the group meets. Once the vote
+  picks a place, every member is emailed an .ics invite with their own drive
+  time and a directions link, and can add it from the meetup page too. See
+  [How calendar invites work](#how-calendar-invites-work).
 - **Bring your own agent:** an MCP server with OAuth, so a member's own agent
   (Claude, Codex or any MCP client) can join, check in, add to the shortlist and
   vote once the member confirms. See [Connecting your own agent](#connecting-your-own-agent).
@@ -59,7 +63,6 @@ works today and what's planned.
 
 From the MVP scope, not built yet:
 
-- **Decision output:** a calendar invite (.ics) with each member's directions.
 - **Map:** each member's reachable area drawn on a map.
 - **Agent safeguards:** an audit log of tool calls and scripted evals, including
   leak tests, in CI.
@@ -249,6 +252,39 @@ last sent and whether someone with that address has joined. The organizer sees
 every invite; other members see only the ones they sent, since the addresses
 belong to other people.
 
+### How calendar invites work
+
+The organizer sets an optional date, start time and length (two hours unless
+they pick another) in "When you meet", in their browser's time zone (a time
+already set keeps its own zone when changed). Once the
+vote has a winner and a time is set, every member is emailed an invite with a
+`meetup.ics` attached: the winning place, its address, the member's own drive
+time from where they start, and a directions link that opens from wherever
+their phone is. The results page offers the same file to download, and a
+Google Calendar link.
+
+Invites go out when the vote closes (the organizer closes it, the last ballot
+comes in through the app or an agent, or the first page load after the
+deadline), and when the organizer sets the time after the vote. A vote that
+closes without a time waits for one. Changing the time sends an update with
+the same UID and a higher SEQUENCE; the time can be set 10 times at most.
+Calendar apps that match events by UID when the file is opened (Apple
+Calendar, Outlook) move the event instead of adding a second. Not every app
+does, and an event added with the Google Calendar link has no UID to match, so
+the update email says to delete the old event and add the new one if it
+doesn't move.
+
+A `calendar_invite` row per member is claimed before each email and settled
+after it, so a member gets each version once even with several requests at a
+time. A send that hits a rate limit or an outage gives its row back and is
+tried on a later page load; a refused address is settled unsent and not
+retried until the time changes. If a request dies mid-send, its claim is taken
+over after 15 minutes; the retry reuses the idempotency key, so Resend won't
+send a second copy if the first did go out. The file is written in UTC, so
+every calendar shows it in the reader's own zone. When editing, the form shows
+and keeps the meetup's own time zone. Without a `RESEND_API_KEY` no invites
+are emailed, but the download still works.
+
 ### How the vote stays anonymous
 
 When a member votes, one SQL statement writes two unlinked rows: a receipt
@@ -285,6 +321,7 @@ server/meetups/ meetup logic the routers call: members, shortlist, vote
 server/agent/   the private check-in: planner prompt, tools and turn loop
 server/mcp/     the MCP server for members' own agents (wraps the planner tools)
 server/email/   the email adapter (Resend or the log) and the email templates
+server/calendar/ .ics files and Google Calendar links (pure, no I/O)
 server/routing/ drive times: the Geoapify adapter and the travel_time cache
 shared/         zod schemas used by both the browser and the server
 domain/         pure logic with no I/O: the fairness engine and the instant-runoff count

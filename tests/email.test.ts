@@ -81,6 +81,20 @@ describe('Resend adapter', () => {
     expect(calls).toHaveLength(1)
   })
 
+  it("reads Resend's error name, so a reused idempotency key can be told apart", async () => {
+    const body = JSON.stringify({ statusCode: 409, name: 'invalid_idempotent_request', message: 'Same key' })
+    const { impl } = fakeFetch(() => new Response(body, { status: 409 }))
+    await expect(resendEmail(KEY, FROM, { fetchImpl: impl }).send(EMAIL)).rejects.toMatchObject({
+      status: 409,
+      code: 'invalid_idempotent_request',
+    })
+    const plain = fakeFetch(() => new Response('not json', { status: 409 }))
+    await expect(resendEmail(KEY, FROM, { fetchImpl: plain.impl }).send(EMAIL)).rejects.toMatchObject({
+      status: 409,
+      code: undefined,
+    })
+  })
+
   it('does not wait out a long Retry-After', async () => {
     const sleep = vi.fn(noSleep)
     const { impl, calls } = fakeFetch(() => new Response('', { status: 429, headers: { 'retry-after': '60' } }))

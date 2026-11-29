@@ -63,6 +63,9 @@ export async function getMeetupState(db: Db, meetupId: string) {
       votingDeadline: meetup.votingDeadline,
       decidedAt: meetup.decidedAt,
       result: meetup.result,
+      startsAt: meetup.startsAt,
+      timeZone: meetup.timeZone,
+      durationMinutes: meetup.durationMinutes,
     })
     .from(meetup)
     .where(eq(meetup.id, meetupId))
