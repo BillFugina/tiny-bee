@@ -49,7 +49,7 @@ export function FairAreas({ meetupId, aside }: { meetupId: string; aside?: React
   } else {
     const towns = (fair.data.areas.length ? fair.data.areas : fair.data.closestMisses)
       .filter((a) => !a.isMidpoint)
-      .map((a) => ({ id: a.id, name: a.name }))
+      .map((a) => ({ id: a.id, name: a.name, lat: a.lat, lng: a.lng }))
     main = (
       <>
         <VenueFinder

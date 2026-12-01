@@ -250,6 +250,8 @@ export async function searchVenues(
         name: venue.name,
         address: venue.address,
         category: venue.category,
+        lat: venue.lat,
+        lng: venue.lng,
         website: venue.website,
         hours: venue.hours,
         features: placeFeatures(venue.facts),

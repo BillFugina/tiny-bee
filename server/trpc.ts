@@ -9,6 +9,7 @@ import type { EmailSender } from './email/email.js'
 import type { AddressSearch } from './places/address.js'
 import type { VenueTools } from './places/configuredVenues.js'
 import type { TownDirectory } from './places/directory.js'
+import type { MapTools } from './maps/configured.js'
 
 export interface SessionUser {
   id: string
@@ -34,6 +35,8 @@ export interface Context {
   addressSearch?: AddressSearch | null
   /** Venue search and the key that signs its results, or null/absent when off. */
   venues?: VenueTools | null
+  /** Google map settings and drive-reach areas, or null/absent when maps are off. */
+  maps?: MapTools | null
 }
 
 const t = initTRPC.context<Context>().create({

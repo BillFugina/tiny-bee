@@ -2886,3 +2886,90 @@ button.close-chip:disabled {
   align-items: center;
   text-decoration: none;
 }
+
+/* Google maps on the meetup pages */
+.map-block {
+  display: grid;
+  gap: 10px;
+}
+.meetup-map {
+  width: 100%;
+  height: 340px;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  background: var(--surface-tint);
+}
+.meetup-map--small {
+  height: 220px;
+  margin-top: 14px;
+}
+.map-legend {
+  display: grid;
+  gap: 8px;
+}
+.map-legend p {
+  margin: 0;
+}
+.map-legend__toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 0.9rem;
+  font-weight: 600;
+}
+.map-legend__people {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 16px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: 0.85rem;
+  color: var(--body);
+}
+.map-legend__people li {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.map-legend__swatch {
+  flex-shrink: 0;
+  width: 12px;
+  height: 12px;
+  border: 2px solid var(--surface);
+  border-radius: 50%;
+  box-shadow: 0 0 0 1px var(--border-strong);
+}
+.map-legend__picked {
+  display: grid;
+  gap: 2px;
+}
+.town-card__pin--marker {
+  font-size: 1rem;
+  font-weight: 800;
+}
+.is-flash {
+  animation: card-flash 1.6s ease-out;
+  border-radius: var(--radius-lg);
+}
+@keyframes card-flash {
+  0%,
+  35% {
+    box-shadow: 0 0 0 4px var(--accent);
+  }
+  100% {
+    box-shadow: 0 0 0 4px transparent;
+  }
+}
+@media (max-width: 640px) {
+  .meetup-map {
+    height: 280px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .is-flash {
+    animation: none;
+    outline: 3px solid var(--accent);
+  }
+}

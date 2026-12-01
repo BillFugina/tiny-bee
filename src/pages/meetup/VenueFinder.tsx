@@ -16,6 +16,7 @@ import {
 import { CheckIcon, ClockIcon, MapPinIcon, PlusIcon, SearchIcon } from '../../components/icons'
 import { useTRPC } from '../../lib/trpc'
 import { FieldErrors } from './FieldErrors'
+import { DiscoveryMap } from './MeetupMaps'
 import { TownCard } from './TownCard'
 import { useInvalidateMeetup } from './useInvalidateMeetup'
 import { useVenueRatings, VenueRating } from './VenueRating'
@@ -25,7 +26,7 @@ type Found = inferRouterOutputs<AppRouter>['venues']['search']['venues'][number]
 /** Map details only last a day, and each search costs credits, so results are kept a while. */
 const SEARCH_STALE_MS = 10 * 60_000
 
-type Town = { id: string; name: string }
+type Town = { id: string; name: string; lat: number; lng: number }
 
 /** "A", "A and B", "A, B and C". */
 export function joinNames(names: readonly string[]) {
@@ -119,9 +120,10 @@ export function VenueFinder(props: {
     results = (
       <>
         <ol className={`town-list${search.isPlaceholderData ? ' is-stale' : ''}`}>
-          {search.data.venues.map((v) => (
-            <li key={v.placeId}>
+          {search.data.venues.map((v, i) => (
+            <li key={v.placeId} id={`venue-${v.placeId}`}>
               <TownCard
+                marker={String(i + 1)}
                 area={{
                   id: v.placeId,
                   name: v.name,
@@ -183,6 +185,19 @@ export function VenueFinder(props: {
           ))}
         </div>
       ) : null}
+      <DiscoveryMap
+        meetupId={meetupId}
+        towns={props.fairTowns}
+        venues={(search.data?.venues ?? []).map((v) => ({
+          placeId: v.placeId,
+          name: v.name,
+          label: `${v.name}, ${v.town}`,
+          lat: v.lat,
+          lng: v.lng,
+          listed: v.onShortlist || listed.has(`${v.name}, ${v.town}`),
+        }))}
+        shortlist={shortlist.data?.items ?? []}
+      />
       {results}
       {planning && !holdsTowns ? (
         <AddOwnVenue meetupId={meetupId} towns={props.fairTowns} canLookUp={!!available.data?.search} />

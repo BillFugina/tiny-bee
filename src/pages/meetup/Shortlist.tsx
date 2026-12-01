@@ -36,7 +36,7 @@ export function Shortlist({ meetupId }: { meetupId: string }) {
       ) : (
         <ul className="shortlist__items">
           {items.map((item) => (
-            <li key={item.id} className="shortlist__item">
+            <li key={item.id} id={`shortlist-item-${item.id}`} className="shortlist__item">
               <span className="shortlist__pin" aria-hidden="true">
                 <MapPinIcon size={16} />
               </span>

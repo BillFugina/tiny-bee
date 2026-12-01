@@ -53,6 +53,7 @@ export function useLiveMeetup(meetupId: string) {
           trpc.calendar.pathKey(),
           trpc.invites.list.pathKey(),
           trpc.venues.shortlistTimes.pathKey(),
+          trpc.maps.people.pathKey(),
         ]) {
           void queryClient.invalidateQueries({ queryKey })
         }

@@ -22,6 +22,8 @@ export function TownCard(props: {
   subtitle?: ReactNode
   /** Shown between the header and the drive times, like a venue's address. */
   details?: ReactNode
+  /** A short mark in place of the pin icon, like the venue's number on the map. */
+  marker?: string
 }) {
   const { area } = props
   return (
@@ -32,9 +34,15 @@ export function TownCard(props: {
         </span>
       ) : null}
       <header className="town-card__head">
-        <span className="town-card__pin" aria-hidden="true">
-          <MapPinIcon size={20} />
-        </span>
+        {props.marker ? (
+          <span className="town-card__pin town-card__pin--marker" aria-label={`Map pin ${props.marker}`}>
+            {props.marker}
+          </span>
+        ) : (
+          <span className="town-card__pin" aria-hidden="true">
+            <MapPinIcon size={20} />
+          </span>
+        )}
         <div>
           <h3 className="town-card__name">
             {props.title ?? (area.isMidpoint ? 'The halfway point (no town nearby)' : area.name)}
