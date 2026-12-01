@@ -258,3 +258,9 @@ export const StarIcon = (p: Props) => (
     <path d="M12 2.5l2.9 6 6.6.9-4.8 4.6 1.2 6.5L12 17.4l-5.9 3.1 1.2-6.5L2.5 9.4l6.6-.9z" />
   </Icon>
 )
+
+export const BookmarkIcon = (p: Props) => (
+  <Icon {...p}>
+    <path d="M19 21l-7-4-7 4V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z" />
+  </Icon>
+)

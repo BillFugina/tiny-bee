@@ -10,13 +10,16 @@ import {
   CalendarIcon,
   CheckIcon,
   CheckSquareIcon,
+  BookmarkIcon,
   ClockIcon,
+  LockIcon,
   MapPinIcon,
   PlusIcon,
   SparklesIcon,
   UsersIcon,
 } from '../components/icons'
 import { authClient } from '../lib/auth-client'
+import { describeSaved } from '../lib/savedPrefs'
 import { useTRPC } from '../lib/trpc'
 
 export function HomePage() {
@@ -31,6 +34,7 @@ export function HomePage() {
       <div className="home home--dashboard">
         <HomeHero lead={DASHBOARD_LEAD} />
         <MyMeetups status={status} />
+        <UsualPreferences />
         <AgentCallout />
       </div>
     )
@@ -379,5 +383,67 @@ function MyMeetups({ status }: { status: ReactNode }) {
         <div className="home-status">{status}</div>
       </section>
     </>
+  )
+}
+
+/**
+ * The member's saved usual preferences, which fill in each new meetup they
+ * start or join. Saved from a meetup's planner; removable here.
+ */
+function UsualPreferences() {
+  const trpc = useTRPC()
+  const queryClient = useQueryClient()
+  const profile = useQuery(trpc.profile.mine.queryOptions())
+  const refresh = () => queryClient.invalidateQueries({ queryKey: trpc.profile.pathKey() })
+  const forgetExact = useMutation(trpc.profile.forgetExactStart.mutationOptions({ onSuccess: refresh }))
+  const clear = useMutation(trpc.profile.clear.mutationOptions({ onSuccess: refresh }))
+
+  if (profile.isPending || profile.error) return null
+  const saved = profile.data
+  const busy = forgetExact.isPending || clear.isPending
+  const error = forgetExact.error?.message ?? clear.error?.message
+
+  return (
+    <section className="card usual-prefs" aria-labelledby="usual-prefs-title">
+      <header className="usual-prefs__head">
+        <span className="usual-prefs__icon" aria-hidden="true">
+          <BookmarkIcon size={18} />
+        </span>
+        <div>
+          <h2 id="usual-prefs-title">Your usual preferences</h2>
+          <p className="muted small">
+            {saved
+              ? "Every meetup you start or join begins with these. Change anything for one meetup in its planner; that never changes what's saved."
+              : 'Leave from the same place every time? In any meetup, set your start and venue needs, then tap "Save as my usual" under your starting point. New meetups will fill them in for you.'}
+          </p>
+        </div>
+        <span className="usual-prefs__lock" aria-hidden="true">
+          <LockIcon size={16} />
+        </span>
+      </header>
+      {saved ? (
+        <>
+          <ul className="usual-prefs__list">
+            {describeSaved(saved).map((part) => (
+              <li key={part} className="tag">
+                {part}
+              </li>
+            ))}
+          </ul>
+          <div className="usual-prefs__actions">
+            {saved.exactStart ? (
+              <button type="button" className="link" disabled={busy} onClick={() => forgetExact.mutate()}>
+                {forgetExact.isPending ? 'Removing…' : 'Remove saved exact address'}
+              </button>
+            ) : null}
+            <button type="button" className="link" disabled={busy} onClick={() => clear.mutate()}>
+              {clear.isPending ? 'Forgetting…' : 'Forget my usual preferences'}
+            </button>
+            {error ? <span className="error">{error}</span> : null}
+          </div>
+          <p className="muted small">Only you see these. Meetups you're already in keep what they have.</p>
+        </>
+      ) : null}
+    </section>
   )
 }

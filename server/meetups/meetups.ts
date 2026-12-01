@@ -1,5 +1,5 @@
 import { TRPCError } from '@trpc/server'
-import { and, count, desc, eq, inArray, sql } from 'drizzle-orm'
+import { and, count, desc, eq, sql } from 'drizzle-orm'
 import {
   distanceKm,
   estimatedTravelTimes,
@@ -10,11 +10,12 @@ import {
   type TravelTimeProvider,
 } from '../../domain/index.js'
 import type { Db } from '../db/client.js'
-import { meetup, meetupMember, travelTime, user } from '../db/schema.js'
+import { meetup, meetupMember, user } from '../db/schema.js'
 import { EXACT_START_RADIUS_KM, roundExactStart, type AddressSearch } from '../places/address.js'
 import { townLabel, type TownDirectory } from '../places/directory.js'
-import { pointKey } from '../routing/cache.js'
 import { findMembership, getMeetupState, hasStart, listMembers, requireMember } from './members.js'
+import { fillFromProfile } from './profile.js'
+import { forgetCachedTrips } from './tripCache.js'
 
 /** How many ranked areas the meetup page shows. */
 const AREAS_SHOWN = 5
@@ -30,6 +31,7 @@ export async function createMeetup(db: Db, input: { title: string }, userId: str
   // neon-http has no interactive transactions; a failed second insert leaves
   // a meetup with no member row, which listMine ignores.
   await db.insert(meetupMember).values({ meetupId: created.id, userId, role: 'organizer' })
+  await fillFromProfile(db, created.id, userId)
   return created
 }
 
@@ -68,7 +70,13 @@ export async function previewMeetup(db: Db, meetupId: string, userId: string) {
 export async function joinMeetup(db: Db, meetupId: string, userId: string) {
   const [found] = await db.select({ id: meetup.id }).from(meetup).where(eq(meetup.id, meetupId))
   if (!found) throw new TRPCError({ code: 'NOT_FOUND', message: 'That meetup does not exist.' })
-  await db.insert(meetupMember).values({ meetupId, userId, role: 'member' }).onConflictDoNothing()
+  const inserted = await db
+    .insert(meetupMember)
+    .values({ meetupId, userId, role: 'member' })
+    .onConflictDoNothing()
+    .returning({ userId: meetupMember.userId })
+  // Only a first join fills in saved preferences; joining again changes nothing.
+  if (inserted.length > 0) await fillFromProfile(db, meetupId, userId)
   return { joined: true }
 }
 
@@ -149,20 +157,6 @@ async function requireMyStart(db: Db, meetupId: string, userId: string) {
     throw new TRPCError({ code: 'BAD_REQUEST', message: 'Set your starting town first.' })
   }
   return { town: { lat: row.lat, lng: row.lng }, exactLat: row.exactLat, exactLng: row.exactLng }
-}
-
-/**
- * Drops cached drive times from a member's old exact start, so a removed
- * address doesn't linger as a point in the cache. Best effort: the cache isn't
- * linked to anyone, so a failure here only costs privacy hygiene, not data.
- */
-async function forgetCachedTrips(db: Db, old: { exactLat: number | null; exactLng: number | null } | undefined) {
-  if (old?.exactLat == null || old.exactLng == null) return
-  try {
-    await db.delete(travelTime).where(inArray(travelTime.origin, [pointKey({ lat: old.exactLat, lng: old.exactLng })]))
-  } catch (error) {
-    console.error('[routing] could not clear cached drive times for a removed start:', error)
-  }
 }
 
 /** Addresses near the caller's starting town, for picking an exact start. Only the caller sees them. */

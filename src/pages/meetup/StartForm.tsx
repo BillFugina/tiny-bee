@@ -25,7 +25,11 @@ export function StartForm(props: {
   )
   const save = useMutation(
     trpc.meetups.setMyStart.mutationOptions({
-      onSuccess: () => queryClient.invalidateQueries({ queryKey: trpc.meetups.pathKey() }),
+      onSuccess: () =>
+        Promise.all([
+          queryClient.invalidateQueries({ queryKey: trpc.meetups.pathKey() }),
+          queryClient.invalidateQueries({ queryKey: trpc.profile.forMeetup.pathKey() }),
+        ]),
     }),
   )
 

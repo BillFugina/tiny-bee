@@ -391,6 +391,43 @@ export const meetupMember = pgTable(
   ],
 )
 
+/**
+ * A member's usual preferences, one row per person: where they normally start,
+ * the longest drive they'll do, an optional exact start and their venue needs.
+ * Copied into each new meetup they start or join, where they can still change
+ * them for that meetup alone. Private to that person: no query reads anyone
+ * else's, and the exact point never leaves the server. Like a meetup start,
+ * the town's name and coordinates are copies, so a data refresh can't move it.
+ */
+export const memberProfile = pgTable(
+  'member_profile',
+  {
+    userId: text('user_id')
+      .primaryKey()
+      .references(() => user.id, { onDelete: 'cascade' }),
+    startTownId: integer('start_town_id'),
+    startLabel: text('start_label'),
+    startLat: doublePrecision('start_lat'),
+    startLng: doublePrecision('start_lng'),
+    maxMinutes: integer('max_minutes'),
+    /** Rounded to about 100 m, like a meetup's exact start. The address itself is never stored. */
+    exactLat: doublePrecision('exact_lat'),
+    exactLng: doublePrecision('exact_lng'),
+    venueNeeds: jsonb('venue_needs').$type<{ need: VenueNeed; strength: NeedStrength }[]>().notNull().default([]),
+    ...timestamps,
+  },
+  (t) => [
+    check(
+      'member_profile_start_complete',
+      sql`num_nonnulls(${t.startTownId}, ${t.startLabel}, ${t.startLat}, ${t.startLng}, ${t.maxMinutes}) in (0, 5)`,
+    ),
+    check(
+      'member_profile_exact_complete',
+      sql`num_nonnulls(${t.exactLat}, ${t.exactLng}) in (0, 2) and (${t.exactLat} is null or ${t.startLat} is not null)`,
+    ),
+  ],
+)
+
 /** Places the group will vote on. Candidate order for tie-breaks is the order items were added. */
 export const shortlistItem = pgTable(
   'shortlist_item',

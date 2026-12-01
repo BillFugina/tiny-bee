@@ -16,6 +16,8 @@ export function CheckIn({ meetupId, onOffer }: { meetupId: string; onOffer: (ste
   const queryClient = useQueryClient()
   const invalidateMeetup = useInvalidateMeetup()
   const history = useQuery(trpc.checkin.history.queryOptions({ meetupId }))
+  const profile = useQuery(trpc.profile.forMeetup.queryOptions({ meetupId }))
+  const usedSaved = profile.data?.matchesSaved === true
   const historyKey = trpc.checkin.history.queryKey({ meetupId })
   const send = useMutation(
     trpc.checkin.send.mutationOptions({
@@ -80,8 +82,9 @@ export function CheckIn({ meetupId, onOffer }: { meetupId: string; onOffer: (ste
       <ul className="chat" aria-live="polite" aria-label="Your chat with the planner">
         {messages.length === 0 && !send.isPending ? (
           <li className="bubble planner">
-            Hi! Where will you be coming from, and how long a drive is fine for you? Tell me anything else that matters,
-            like a budget or a time you need to leave.
+            {usedSaved
+              ? "Hi! I've filled in your usual start, drive and venue needs below. Is anything different this time? Tell me anything else that matters, like a budget or a time you need to leave."
+              : 'Hi! Where will you be coming from, and how long a drive is fine for you? Tell me anything else that matters, like a budget or a time you need to leave.'}
           </li>
         ) : null}
         {messages.map((m) => (
