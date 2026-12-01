@@ -54,7 +54,12 @@ function SignedInMeetup({ meetupId }: { meetupId: string }) {
   const preview = useQuery(trpc.meetups.preview.queryOptions({ meetupId }, { retry: false }))
   const join = useMutation(
     trpc.meetups.join.mutationOptions({
-      onSuccess: () => queryClient.invalidateQueries({ queryKey: trpc.meetups.pathKey() }),
+      // Joining may fill in saved preferences, so both refresh.
+      onSuccess: () =>
+        Promise.all([
+          queryClient.invalidateQueries({ queryKey: trpc.meetups.pathKey() }),
+          queryClient.invalidateQueries({ queryKey: trpc.profile.pathKey() }),
+        ]),
     }),
   )
 

@@ -38,7 +38,7 @@ const INSTRUCTIONS = `tiny-bee helps a group pick a place to meet that's a fair 
 
 A meetup goes: members join with the invite link and set where they start and their longest drive, the group shortlists real venues in the fairest towns, the organizer opens voting, members rank the shortlist, and the ranked-choice winner is the pick.
 
-Start with list_my_meetups to get a meetupId. The member's private notes (save_constraint) and venue needs (set_venue_needs) are seen only by them and their agents; venue needs quietly shape the venue search for everyone without ever saying whose they are.
+Start with list_my_meetups to get a meetupId. The member's private notes (save_constraint) and venue needs (set_venue_needs) are seen only by them and their agents; venue needs quietly shape the venue search for everyone without ever saying whose they are. A member can save their start, drive limit and venue needs as their usual (save_my_preferences); every meetup they create or join afterwards starts with them, and get_meetup shows what's saved.
 
 The group votes on venues, never on towns: the fairest towns only set where search_venues looks, and the winning venue settles the town. find_venue or add_own_venue add a place a member knows. Everything on the shortlist, and every name and starting town, is seen by the whole group.
 
@@ -59,6 +59,8 @@ const plannerToolAnnotations: Record<SharedToolName, ToolAnnotations> = {
   get_invite_link: readOnly,
   search_towns: readOnly,
   set_my_start: { ...writes, idempotentHint: true },
+  save_my_preferences: { ...writes, idempotentHint: true },
+  use_my_saved_preferences: { ...writes, idempotentHint: true },
   save_constraint: writes,
   remove_constraint: { ...writes, destructiveHint: true, idempotentHint: true },
   get_fair_areas: readOnly,
@@ -142,7 +144,7 @@ export function createMcpServer(ctx: McpContext): McpServer {
     'create_meetup',
     {
       description:
-        'Start a new meetup with this member as its organizer. Returns its meetupId; get_invite_link gives the link to share.',
+        "Start a new meetup with this member as its organizer. Returns its meetupId; get_invite_link gives the link to share. The member's saved usual preferences, if any, are filled in for them.",
       inputSchema: createMeetupInput.strict(),
       annotations: writes,
     },
@@ -157,7 +159,7 @@ export function createMcpServer(ctx: McpContext): McpServer {
     'join_meetup',
     {
       description:
-        'Join a meetup from its invite link (or its meetupId), when the member asks you to. The group then sees them as a member.',
+        "Join a meetup from its invite link (or its meetupId), when the member asks you to. The group then sees them as a member, and the member's saved usual preferences, if any, are filled in.",
       inputSchema: z.strictObject({
         invite: z.string().trim().min(1).max(500).describe('The invite link, or a meetupId'),
       }),

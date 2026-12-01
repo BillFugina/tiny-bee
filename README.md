@@ -37,6 +37,11 @@ works today and what's planned.
   wheelchair access as a must-have or a nice-to-have. Must-haves quietly leave
   out places the map says lack them, nice-to-haves move places up, and nobody
   sees whose need it is.
+- **Saved preferences:** a member who always leaves from the same place can save
+  their start, longest drive, exact address and venue needs as their usual, and
+  every meetup they start or join fills them in. They can still change anything
+  for one meetup, and the planner confirms the usual instead of asking again.
+  See [Saved preferences](#saved-preferences).
 - **Shortlist:** members add venues, with notes. A few older meetups
   shortlisted towns, and their results still show.
 - **Vote:** anonymous ranked-choice (instant-runoff) with an optional deadline.
@@ -175,6 +180,27 @@ worked back to anyone's home, and when the page falls back to straight-line
 estimates it uses the town too. Removing the address, or picking another town,
 clears the point and deletes cached trips from it. Without `GEOAPIFY_API_KEY`
 the option doesn't appear.
+
+### Saved preferences
+
+Under their starting point, "Save as my usual" copies a member's start, drive
+limit, exact start (if they added one) and venue needs from that meetup into
+`member_profile`, one row per person. When they create or join a meetup, those
+values are written onto their new `meetup_member` row (`fillFromProfile` in
+`server/meetups/profile.ts`); a row they've already filled in is never
+overwritten, so joining again changes nothing. Changing anything in a meetup
+changes only that meetup, and the planner section shows when it differs from
+the usual, with "Use my usual" and "Save these instead". Saving never changes
+a meetup either, so meetups they're already in keep what they have.
+
+What's saved is as private as the meetup values it came from: only the member
+and their own agents can read it, other members still see only the town, and
+the exact point is copied server-side and reported only as saved or not. The
+home page shows the saved preferences, with buttons to remove the saved exact
+address or forget them all. The planner sees them through `get_meetup` and can
+save or apply them with `save_my_preferences` and `use_my_saved_preferences`
+(also MCP tools), but only when the member asks or agrees. Free-text notes from
+the check-in, like a budget, stay per meetup.
 
 ### Venues
 

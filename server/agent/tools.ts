@@ -17,6 +17,7 @@ import type { Db } from '../db/client.js'
 import { memberConstraint } from '../db/schema.js'
 import { fairAreas, getMeetup, setMyStart } from '../meetups/meetups.js'
 import { myVenueNeeds, setMyVenueNeeds } from '../meetups/needs.js'
+import { applyProfileToMeetup, profileForMeetup, saveProfileFromMeetup } from '../meetups/profile.js'
 import { viewShortlist } from '../meetups/shortlist.js'
 import { addOwnVenue, addVenue, findVenue, searchVenues } from '../meetups/venues.js'
 import { voteStatus } from '../meetups/vote.js'
@@ -71,11 +72,12 @@ export function listConstraints(db: Db, meetupId: string, userId: string) {
 export const plannerTools = {
   get_meetup: tool({
     description:
-      "The meetup's title and phase, this member's own start, drive limit, private notes, venue needs and whether they've added an exact address, and who else is in the group (names and starting towns only).",
+      "The meetup's title and phase, this member's own start, drive limit, private notes, venue needs and whether they've added an exact address, their saved usual preferences (if any) and whether this meetup matches them, and who else is in the group (names and starting towns only).",
     input: noInput,
     async run(ctx) {
       const meetup = await getMeetup(ctx.db, ctx.meetupId, ctx.userId)
       const me = meetup.members.find((m) => m.isMe)
+      const profile = await profileForMeetup(ctx.db, ctx.meetupId, ctx.userId)
       return {
         title: meetup.title,
         phase: meetup.phase,
@@ -91,6 +93,14 @@ export const plannerTools = {
           },
           privateNotes: await listConstraints(ctx.db, ctx.meetupId, ctx.userId),
           venueNeeds: await myVenueNeeds(ctx.db, ctx.meetupId, ctx.userId),
+          // Their usual start, drive limit and venue needs, which new meetups start from.
+          savedPreferences: profile.saved && {
+            start: profile.saved.start?.label ?? null,
+            maxMinutes: profile.saved.maxMinutes,
+            exactAddressSaved: profile.saved.exactStart,
+            venueNeeds: profile.saved.venueNeeds,
+          },
+          matchesSavedPreferences: profile.matchesSaved,
         },
         // Others by name and town only. Their limits and notes are theirs.
         others: meetup.members
@@ -134,6 +144,20 @@ export const plannerTools = {
       maxMinutes: z.number().int().min(DRIVE_LIMIT.min).max(DRIVE_LIMIT.max).describe('Longest drive, in minutes'),
     }),
     run: (ctx, input) => setMyStart(ctx.db, ctx.towns, { meetupId: ctx.meetupId, ...input }, ctx.userId),
+  }),
+
+  save_my_preferences: tool({
+    description:
+      "Save this member's start, drive limit, exact address (if they added one) and venue needs in this meetup as their usual, so every new meetup they start or join fills them in. Replaces what was saved before and changes no meetup. Needs a start first. Only when this member asked for it or said yes when you offered.",
+    input: noInput,
+    run: (ctx) => saveProfileFromMeetup(ctx.db, ctx.meetupId, ctx.userId),
+  }),
+
+  use_my_saved_preferences: tool({
+    description:
+      "Put this member's saved usual start, drive limit, exact address and venue needs on this meetup, replacing what they set here. For a meetup they joined before saving, or to go back to their usual. Only when this member asked for it or said yes when you offered.",
+    input: noInput,
+    run: (ctx) => applyProfileToMeetup(ctx.db, ctx.meetupId, ctx.userId),
   }),
 
   save_constraint: tool({

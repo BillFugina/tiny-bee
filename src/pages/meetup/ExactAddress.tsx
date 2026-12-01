@@ -24,7 +24,11 @@ export function ExactAddress({ meetupId }: { meetupId: string }) {
       { enabled: open && showSuggestions && query.length >= ADDRESS_QUERY_MIN, retry: false, staleTime: 60_000 },
     ),
   )
-  const refresh = () => queryClient.invalidateQueries({ queryKey: trpc.meetups.pathKey() })
+  const refresh = () =>
+    Promise.all([
+      queryClient.invalidateQueries({ queryKey: trpc.meetups.pathKey() }),
+      queryClient.invalidateQueries({ queryKey: trpc.profile.forMeetup.pathKey() }),
+    ])
   const save = useMutation(
     trpc.meetups.setMyExactStart.mutationOptions({
       onSuccess: async () => {

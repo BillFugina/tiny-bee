@@ -6,6 +6,7 @@ import { invitesRouter } from './invites.js'
 import { liveRouter } from './live.js'
 import { meetupsRouter } from './meetups.js'
 import { placesRouter } from './places.js'
+import { profileRouter } from './profile.js'
 import { shortlistRouter } from './shortlist.js'
 import { venuesRouter } from './venues.js'
 import { voteRouter } from './vote.js'
@@ -21,6 +22,7 @@ export const appRouter = router({
   me: publicProcedure.query(({ ctx }) => ctx.user),
   meetups: meetupsRouter,
   places: placesRouter,
+  profile: profileRouter,
   shortlist: shortlistRouter,
   venues: venuesRouter,
   vote: voteRouter,

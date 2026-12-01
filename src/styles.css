@@ -2608,6 +2608,63 @@ button.segmented__option--on:hover:not(:disabled) {
   margin: -4px 0 0;
 }
 
+/* Saved preferences: under the starting point, and a card on the home page. */
+.saved-prefs__offer {
+  margin: -4px 0 0;
+}
+.saved-prefs {
+  flex-wrap: wrap;
+}
+.saved-prefs__actions {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 14px;
+}
+.usual-prefs__head {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+}
+.usual-prefs__head > div {
+  flex: 1;
+  min-width: 0;
+}
+.usual-prefs__head h2 {
+  margin: 0 0 4px;
+  font-size: 1.1rem;
+}
+.usual-prefs__icon,
+.usual-prefs__lock {
+  display: inline-flex;
+  flex-shrink: 0;
+  color: var(--accent-text);
+}
+.usual-prefs__icon {
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  border-radius: 999px;
+  background: var(--accent-soft);
+}
+.usual-prefs__list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.usual-prefs__actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 16px;
+}
+.usual-prefs > .muted {
+  margin: 0;
+}
+
 /* Step navigation. */
 .step-nav ol {
   display: flex;

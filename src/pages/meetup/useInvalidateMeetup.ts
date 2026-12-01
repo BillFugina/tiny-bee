@@ -15,5 +15,7 @@ export function useInvalidateMeetup() {
       // Not the venue search itself: each search costs map credits, so it reruns only when asked.
       queryClient.invalidateQueries({ queryKey: trpc.venues.shortlistTimes.pathKey() }),
       queryClient.invalidateQueries({ queryKey: trpc.venues.myNeeds.pathKey() }),
+      // Whether this meetup still matches the member's saved preferences.
+      queryClient.invalidateQueries({ queryKey: trpc.profile.forMeetup.pathKey() }),
     ])
 }
