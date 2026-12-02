@@ -4,6 +4,7 @@ import { useState } from 'react'
 import type { AppRouter } from '../../../server/routers/index.js'
 import { CrownIcon, MapPinIcon, TrophyIcon } from '../../components/icons'
 import { useTRPC } from '../../lib/trpc'
+import { WinnerMap } from './MeetupMaps'
 import { TownCard } from './TownCard'
 
 type Status = inferRouterOutputs<AppRouter>['vote']['status']
@@ -97,6 +98,7 @@ export function Results({ meetupId }: { meetupId: string }) {
                 </header>
               </article>
             )}
+            {winnerItem ? <WinnerMap item={winnerItem} /> : null}
           </section>
         ) : null}
       </div>

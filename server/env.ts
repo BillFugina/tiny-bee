@@ -23,6 +23,16 @@ const schema = z.object({
   GEOAPIFY_API_KEY: z.string().min(1).optional(),
   // Optional: Google ratings and prices on venues. Google bills each lookup; without a key there are none.
   GOOGLE_PLACES_API_KEY: z.string().min(1).optional(),
+  // Optional: shows Google maps on the meetup pages. A browser key, restricted by HTTP referrer
+  // to this app's own addresses, so it is safe in the page. Without it there are no maps.
+  GOOGLE_MAPS_BROWSER_KEY: z.string().min(1).optional(),
+  // Optional: a Map ID from Google Cloud, for Google's dark map style. Without it the map is styled in code.
+  GOOGLE_MAPS_MAP_ID: z.string().min(1).optional(),
+  // Optional: a server key for Google's Isochrones API (drive-reach areas). Defaults to
+  // GOOGLE_PLACES_API_KEY, which then needs the Isochrones API allowed on it.
+  GOOGLE_ISOCHRONES_API_KEY: z.string().min(1).optional(),
+  // Optional: who draws drive-reach areas (default google). geoapify uses GEOAPIFY_API_KEY; off hides them.
+  MAP_REACH_PROVIDER: z.enum(['google', 'geoapify', 'off']).optional(),
 })
 
 export type Env = z.infer<typeof schema>

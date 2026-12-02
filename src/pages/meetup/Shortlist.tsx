@@ -24,7 +24,7 @@ export function Shortlist({ meetupId }: { meetupId: string }) {
             Shortlist <span className="count-pill">{items.length}</span>
           </h3>
           <p className="muted small">
-            {kind === 'venue' ? 'Venues the group is considering' : 'Towns or venues the group is considering'}
+            {kind === 'town' ? 'Towns the group is considering' : 'Venues the group is considering'}
           </p>
         </div>
         <span className="shortlist__icon" aria-hidden="true">
@@ -32,11 +32,11 @@ export function Shortlist({ meetupId }: { meetupId: string }) {
         </span>
       </header>
       {items.length === 0 ? (
-        <p className="shortlist__empty">Nothing yet. Add towns from the fairest list, or venues found in them.</p>
+        <p className="shortlist__empty">Nothing yet. Add venues from the search, or a place you know.</p>
       ) : (
         <ul className="shortlist__items">
           {items.map((item) => (
-            <li key={item.id} className="shortlist__item">
+            <li key={item.id} id={`shortlist-item-${item.id}`} className="shortlist__item">
               <span className="shortlist__pin" aria-hidden="true">
                 <MapPinIcon size={16} />
               </span>
@@ -70,11 +70,7 @@ export function Shortlist({ meetupId }: { meetupId: string }) {
       {phase === 'planning' ? (
         <p className="muted small">
           {items.length} of {max} places.
-          {kind === 'venue'
-            ? ' The winning venue settles the town.'
-            : kind === 'town'
-              ? ' A shortlist holds towns or venues, not both.'
-              : ''}
+          {kind === 'town' ? ' This older meetup votes on towns, so venues can’t be added.' : ''}
         </p>
       ) : null}
       {remove.error ? <span className="error">{remove.error.message}</span> : null}

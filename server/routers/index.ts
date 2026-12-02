@@ -4,6 +4,7 @@ import { calendarRouter } from './calendar.js'
 import { checkinRouter } from './checkin.js'
 import { invitesRouter } from './invites.js'
 import { liveRouter } from './live.js'
+import { mapsRouter } from './maps.js'
 import { meetupsRouter } from './meetups.js'
 import { placesRouter } from './places.js'
 import { profileRouter } from './profile.js'
@@ -19,6 +20,7 @@ export const appRouter = router({
   email: publicProcedure.query(({ ctx }) => ({ delivers: Boolean(ctx.email?.delivers) })),
   invites: invitesRouter,
   live: liveRouter,
+  maps: mapsRouter,
   me: publicProcedure.query(({ ctx }) => ctx.user),
   meetups: meetupsRouter,
   places: placesRouter,

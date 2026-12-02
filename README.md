@@ -42,6 +42,11 @@ works today and what's planned.
   every meetup they start or join fills them in. They can still change anything
   for one meetup, and the planner confirms the usual instead of asking again.
   See [Saved preferences](#saved-preferences).
+- **Maps:** a Google map on the venues step shows where everyone starts, how
+  far each can drive within their limit (shaded areas), the fair towns where
+  those areas overlap, and the venues found there, numbered to match the list.
+  A tap on a pin jumps to its card. The vote shows the ballot's places on a map,
+  and the result shows the winner. See [Maps](#maps).
 - **Shortlist:** members add venues, with notes. A few older meetups
   shortlisted towns, and their results still show.
 - **Vote:** anonymous ranked-choice (instant-runoff) with an optional deadline.
@@ -68,7 +73,6 @@ works today and what's planned.
 
 From the MVP scope, not built yet:
 
-- **Map:** each member's reachable area drawn on a map.
 - **Agent safeguards:** an audit log of tool calls and scripted evals, including
   leak tests, in CI.
 
@@ -206,11 +210,14 @@ the check-in, like a budget, stay per meetup.
 
 On the venues step, Tiny Bee looks for real places with Geoapify's
 Places API (`server/places/venues.ts`), using the same `GEOAPIFY_API_KEY` and
-daily credits as drive times (1 credit per 20 places). A search looks within
-8 km of the three fairest areas, keeps places confirmed to suit everyone first,
-then scores the finalists on everyone's drive time the same way as the towns.
-It asks for 40 places per area (2 credits each) and shows 10 at a time, with
-each area getting an even share; "Show more places" adds 10 more, up to 40,
+daily credits as drive times (1 credit per 20 places). A search looks across
+each of the three fairest areas at five spots (the center and 5 km north, east,
+south and west, 20 places each, so 5 credits an area) so results cover the
+whole town rather than the blocks nearest its center. Calls are paced to 5 a
+second for Geoapify's free plan. It keeps places confirmed to suit everyone
+first, picks finalists at least 1.5 km apart where the town allows, then scores
+them on everyone's drive time the same way as the towns. It shows 10 at a time,
+with each area getting an even share; "Show more places" adds 10 more, up to 40,
 without reshuffling the ones already shown. Each place is placed in its nearest town, and the winning venue settles the
 town. The Favor slider changes which towns are searched, and the page says where
 it looked. Each venue shows what the map lists: kind or cuisine, address,
@@ -239,6 +246,28 @@ Search results reach the browser as signed tokens (an HMAC keyed from
 agent can't add a place with made-up details or coordinates. A place a member
 adds by name sits at its town's center with no details. Without
 `GEOAPIFY_API_KEY`, search is off and members can still add places by name.
+
+### Maps
+
+With `GOOGLE_MAPS_BROWSER_KEY` set, the meetup pages show Google maps
+(`src/components/MeetupMap.tsx`, loaded straight from Google with no SDK). The
+venue cards carry Google's stars, prices and descriptions, and Google's terms
+allow those only beside a Google map, so the maps are Google's. The browser key
+is meant to be in the page: restrict it in Google Cloud to the Maps JavaScript
+API and to this app's own addresses. `GOOGLE_MAPS_MAP_ID` is optional and gives
+Google's own dark style; without it the dark theme styles the map in code.
+Without the browser key there are no maps and every page works as before.
+
+The venues step's map shades each member's drive limit as an area
+(`server/maps/reach.ts`), from Google's Isochrones API, which is in preview.
+Areas start from each member's town, never an exact address, so the map shows
+nothing the group can't already see. Google draws drives of up to an hour, so a
+longer limit is shaded at an hour and the legend says so. The server asks with
+`GOOGLE_ISOCHRONES_API_KEY`, or with `GOOGLE_PLACES_API_KEY` when that's not
+set (allow the Isochrones API on that key). Areas are drawn fresh and the
+browser holds them only while they're on screen. If Google ends the preview,
+`MAP_REACH_PROVIDER=geoapify` draws them with Geoapify's isolines instead
+(its free plan only draws short drives), and `off` hides them.
 
 ### How the check-in stays private
 
@@ -349,6 +378,7 @@ server/mcp/     the MCP server for members' own agents (wraps the planner tools)
 server/email/   the email adapter (Resend or the log) and the email templates
 server/calendar/ .ics files and Google Calendar links (pure, no I/O)
 server/routing/ drive times: the Geoapify adapter and the travel_time cache
+server/maps/    map settings and drive-reach areas (Google Isochrones or Geoapify)
 shared/         zod schemas used by both the browser and the server
 domain/         pure logic with no I/O: the fairness engine and the instant-runoff count
 src/            React app
@@ -412,8 +442,16 @@ CI fails if the schema and the migrations disagree.
    billing and **Places API (New)**, and create an API key restricted to that
    API. Google bills each lookup after a monthly free allowance, so set a
    daily request cap on the API's Quotas page.
-9. Push a branch: Vercel builds a preview, the build migrates that preview's
-   Neon branch (`npm run vercel-build`), and the PR gets a link.
+9. Optional: add `GOOGLE_MAPS_BROWSER_KEY` for Production and Preview to show
+   maps. In the same Google Cloud project, turn on **Maps JavaScript API** and
+   **Isochrones API**, and create an API key restricted to the Maps JavaScript
+   API, with website restrictions for the app's production and preview
+   addresses. Then allow the Isochrones API on the `GOOGLE_PLACES_API_KEY` key,
+   or put a separate key restricted to it in `GOOGLE_ISOCHRONES_API_KEY`.
+   `GOOGLE_MAPS_MAP_ID` (a Map ID from Google Cloud's Map Management) is
+   optional.
+10. Push a branch: Vercel builds a preview, the build migrates that preview's
+    Neon branch (`npm run vercel-build`), and the PR gets a link.
 
 ## Scripts
 

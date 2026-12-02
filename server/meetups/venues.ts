@@ -6,6 +6,8 @@ import {
   pruneCandidates,
   rankVenues,
   scoreCandidates,
+  searchSpots,
+  spacedPicks,
   type Candidate,
   type FairAreas,
   type LatLng,
@@ -28,13 +30,21 @@ import { explainNoSlot, insertWithSlot, isUniqueViolation, listItems, requirePla
 
 /** How many of the fairest areas the venue search looks in. */
 const AREAS_SEARCHED = 3
-/** How far around each area's center to look, in km. */
-const SEARCH_RADIUS_KM = 8
 /**
- * Places asked for per area: 20 is one Geoapify credit, so this is two. It's
- * the same however many are shown, so "Show more" never changes the pool.
+ * Each area is searched at five spots (its center and a point this many km
+ * north, east, south and west) so the results cover the whole town, not just
+ * the blocks nearest its center.
  */
-const PER_AREA = 40
+const SPOT_OFFSET_KM = 5
+/** How far around each spot to look, in km. Together the spots reach about 9 km out. */
+const SPOT_RADIUS_KM = 4
+/**
+ * Places asked for per spot: 20 is one Geoapify credit, so an area costs five.
+ * It's the same however many are shown, so "Show more" never changes the pool.
+ */
+const PER_SPOT = 20
+/** Places picked for real drive times sit at least this far apart when the town allows it. */
+const MIN_GAP_KM = 1.5
 /** With fewer matches than this after the must-have filter, look again without it. */
 const ENOUGH_FILTERED = 6
 /** Venues per page that get real drive times, picked by estimates first. */
@@ -114,15 +124,20 @@ export async function searchVenues(
   const lookIn = async (withConditions: string[]) => {
     try {
       const perArea = await Promise.all(
-        areas.map((area) =>
-          search.near({
-            center: area,
-            radiusKm: SEARCH_RADIUS_KM,
-            categories,
-            conditions: withConditions,
-            limit: PER_AREA,
-          }),
-        ),
+        areas.map(async (area) => {
+          const perSpot = await Promise.all(
+            searchSpots(area, SPOT_OFFSET_KM).map((center) =>
+              search.near({
+                center,
+                radiusKm: SPOT_RADIUS_KM,
+                categories,
+                conditions: withConditions,
+                limit: PER_SPOT,
+              }),
+            ),
+          )
+          return perSpot.flat()
+        }),
       )
       // Each place remembers which area's search found it, so every area gets
       // a share of the list (see the quotas below).
@@ -160,24 +175,21 @@ export async function searchVenues(
   // Estimates pick who gets real drive times, within each area, so the fairest
   // area's places can't take every slot. Places confirmed to suit everyone get
   // first claim on an area's slots, so a closer place with unknown details
-  // can't crowd them out. Slots an area can't fill go to the others.
-  const pickForArea = (inArea: typeof usable, keep: number) => {
-    const confirmed = prune(
-      inArea.filter((p) => p.fits === 'yes'),
-      keep,
-    )
-    return [
-      ...confirmed,
-      ...prune(
-        inArea.filter((p) => p.fits === 'unknown'),
-        keep - confirmed.length,
-      ),
-    ]
+  // can't crowd them out. Slots an area can't fill go to the others. Picks
+  // keep MIN_GAP_KM apart where they can, so they don't all sit on one block.
+  const pickForArea = (inArea: typeof usable, keep: number, taken: LatLng[]) => {
+    const yes = inArea.filter((p) => p.fits === 'yes')
+    const unknown = inArea.filter((p) => p.fits === 'unknown')
+    const ranked = [...prune(yes, yes.length), ...prune(unknown, unknown.length)]
+    const picks = spacedPicks(ranked, keep, MIN_GAP_KM, taken)
+    taken.push(...picks)
+    return picks
   }
   const pickFinalists = (pool: typeof usable, count: number) => {
     const byArea = areas.map((_, i) => pool.filter((p) => p.area === i))
     const quota = Math.ceil(count / Math.max(1, byArea.filter((list) => list.length).length))
-    const first = byArea.flatMap((inArea) => pickForArea(inArea, quota))
+    const taken: LatLng[] = []
+    const first = byArea.flatMap((inArea) => pickForArea(inArea, quota, taken))
     const picked = new Set(first.map((c) => c.id))
     const spare = count - picked.size
     const rest =
@@ -185,6 +197,7 @@ export async function searchVenues(
         ? pickForArea(
             pool.filter((p) => !picked.has(p.venue.placeId)),
             spare,
+            taken,
           )
         : []
     return [...first, ...rest].slice(0, count)
@@ -250,6 +263,8 @@ export async function searchVenues(
         name: venue.name,
         address: venue.address,
         category: venue.category,
+        lat: venue.lat,
+        lng: venue.lng,
         website: venue.website,
         hours: venue.hours,
         features: placeFeatures(venue.facts),

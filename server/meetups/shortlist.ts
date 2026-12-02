@@ -53,6 +53,9 @@ export async function viewShortlist(db: Db, meetupId: string, userId: string) {
       kind: item.kind,
       townId: item.townId,
       label: item.label,
+      /** Where it is, for the map: the venue's own point, or the town's. */
+      lat: item.lat,
+      lng: item.lng,
       note: item.note,
       addedBy: item.addedByName ?? 'Someone who left',
       canRemove: phase === 'planning' && (role === 'organizer' || item.addedBy === userId),

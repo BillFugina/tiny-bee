@@ -4,6 +4,7 @@ import { ArrowDownIcon, ArrowUpIcon, GripVerticalIcon, InfoIcon, MapPinIcon, Vot
 import { readBallotToken, saveBallotToken } from '../../lib/ballotToken'
 import { useTRPC } from '../../lib/trpc'
 import { useSlideRows } from '../../lib/useSlideRows'
+import { BallotMap } from './MeetupMaps'
 import { useInvalidateMeetup } from './useInvalidateMeetup'
 
 const closesAt = new Intl.DateTimeFormat(undefined, {
@@ -18,6 +19,7 @@ const closesAt = new Intl.DateTimeFormat(undefined, {
 export function Vote({ meetupId, userId }: { meetupId: string; userId: string }) {
   const trpc = useTRPC()
   const status = useQuery(trpc.vote.status.queryOptions({ meetupId }))
+  const shortlist = useQuery(trpc.shortlist.list.queryOptions({ meetupId }))
   const queryClient = useQueryClient()
   const closed = !!status.data && status.data.phase !== 'voting'
   useEffect(() => {
@@ -42,6 +44,7 @@ export function Vote({ meetupId, userId }: { meetupId: string; userId: string })
         </h2>
         <p className="view-lead">Put every place on the shortlist in order, best first.</p>
       </header>
+      <BallotMap items={shortlist.data?.items ?? []} />
       <Ballot meetupId={meetupId} userId={userId} candidates={s.candidates} iVoted={s.iVoted} />
       <p className="voting__turnout">
         {s.turnout.voted} of {s.turnout.members} members have voted ·{' '}

@@ -7,7 +7,7 @@ export type Stage = 'gathering' | 'shortlisting' | 'voting' | 'decided'
 
 const STAGE_LABEL: Record<Stage, string> = {
   gathering: 'Gathering members',
-  shortlisting: 'Shortlisting towns',
+  shortlisting: 'Shortlisting venues',
   voting: 'Voting in progress',
   decided: 'Meetup decided',
 }
