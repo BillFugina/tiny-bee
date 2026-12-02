@@ -8,7 +8,6 @@ import { pinLetter } from '../../lib/mapGroups'
 import { useTRPC } from '../../lib/trpc'
 
 type ShortlistItem = inferRouterOutputs<AppRouter>['shortlist']['list']['items'][number]
-type Person = inferRouterOutputs<AppRouter>['maps']['people']['people'][number]
 
 /** Drive areas are drawn fresh and, like Google's other content, held only while on screen. */
 const PEOPLE_STALE_MS = 30 * 60_000
@@ -75,7 +74,6 @@ export function DiscoveryMap(props: {
       lat: p.lat,
       lng: p.lng,
       kind: 'person' as const,
-      text: initial(p),
       title: `${p.isMe ? 'You' : p.name} start in ${p.town}`,
       color: color(i),
     })),
@@ -148,8 +146,8 @@ export function DiscoveryMap(props: {
           {areas.length && showAreas
             ? 'The fair towns sit where the shaded areas overlap. Each area starts from that person’s town. '
             : ''}
-          Letters match the venue list; tap a pin to jump to its card. A dark pin with a count holds places too close
-          together to show apart; tap it to zoom in.
+          Each house is a person’s town, in their color. Letters match the venue list; tap a pin to jump to its card. A
+          dark pin with a count holds places too close together to show apart; tap it to zoom in.
           {people.data?.failed ? ' Some drive areas couldn’t be drawn just now.' : ''}
           {reach?.source === 'geoapify' ? (
             <>
@@ -162,11 +160,6 @@ export function DiscoveryMap(props: {
       </div>
     </div>
   )
-}
-
-function initial(p: Person) {
-  if (p.isMe) return 'Me'
-  return (p.name.trim()[0] ?? '?').toUpperCase()
 }
 
 /** The ballot's places, read only: tap a pin to see which one it is. */

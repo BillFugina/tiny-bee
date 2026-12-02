@@ -18,7 +18,7 @@ export type MapPin = {
   lat: number
   lng: number
   kind: PinKind
-  /** A character or two shown on the pin, like a number or an initial. */
+  /** A character or two shown on the pin, like a letter or a count. */
   text?: string
   /** Shown on hover and read out, like "Blue Plate Diner". */
   title: string
@@ -47,6 +47,11 @@ const SINGLE_PIN_ZOOM = 14
 const MAX_GROUP_ZOOM = 18
 const GROUP_PREFIX = 'group:'
 const GROUP_JOIN = '|'
+/**
+ * A house, about 20 units across and centred on the town, for people's pins,
+ * so a person never reads as a venue. At scale 1 it's as big as a venue pin.
+ */
+const HOUSE_PATH = 'M 0,-10 L 10,-1 L 7,-1 L 7,9 L -7,9 L -7,-1 L -10,-1 Z'
 
 /**
  * A Google map of pins and shaded areas. Shows nothing when this deployment
@@ -177,8 +182,8 @@ export function MeetupMap(props: {
         title: pin.title,
         zIndex: selected ? 10 : look.z,
         icon: {
-          path: m.core.SymbolPath.CIRCLE,
-          scale,
+          path: pin.kind === 'person' ? HOUSE_PATH : m.core.SymbolPath.CIRCLE,
+          scale: pin.kind === 'person' ? scale / 10 : scale,
           fillColor: pin.kind === 'person' && pin.color ? pin.color : look.fill,
           fillOpacity: 1,
           strokeColor: selected && pin.kind !== 'group' ? '#1c1409' : look.stroke,

@@ -2943,11 +2943,10 @@ button.close-chip:disabled {
 }
 .map-legend__swatch {
   flex-shrink: 0;
-  width: 12px;
-  height: 12px;
-  border: 2px solid var(--surface);
-  border-radius: 50%;
-  box-shadow: 0 0 0 1px var(--border-strong);
+  width: 14px;
+  height: 14px;
+  /* The same house as the person pins on the map. */
+  clip-path: polygon(50% 0, 100% 45%, 85% 45%, 85% 95%, 15% 95%, 15% 45%, 0 45%);
 }
 .map-legend__picked {
   display: grid;
