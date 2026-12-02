@@ -51,15 +51,27 @@ export function MeetupPage() {
 function SignedInMeetup({ meetupId }: { meetupId: string }) {
   const trpc = useTRPC()
   const queryClient = useQueryClient()
+  const [, setParams] = useSearchParams()
   const preview = useQuery(trpc.meetups.preview.queryOptions({ meetupId }, { retry: false }))
   const join = useMutation(
     trpc.meetups.join.mutationOptions({
-      // Joining may fill in saved preferences, so both refresh.
-      onSuccess: () =>
-        Promise.all([
+      onSuccess: () => {
+        // A new member starts in their planner, even when saved preferences
+        // already gave them a start and two members are ready: they should see
+        // what was filled in and change it before the venues.
+        setParams(
+          (p) => {
+            p.set('step', 'start')
+            return p
+          },
+          { replace: true },
+        )
+        // Joining may fill in saved preferences, so both refresh.
+        return Promise.all([
           queryClient.invalidateQueries({ queryKey: trpc.meetups.pathKey() }),
           queryClient.invalidateQueries({ queryKey: trpc.profile.pathKey() }),
-        ]),
+        ])
+      },
     }),
   )
 
