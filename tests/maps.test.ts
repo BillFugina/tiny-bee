@@ -10,6 +10,7 @@ import { createTownDirectory } from '../server/places/directory.js'
 import { appRouter } from '../server/routers/index.js'
 import { createCallerFactory, type SessionUser } from '../server/trpc.js'
 import { fixtureTowns } from './fixtures/towns.js'
+import { groupPins, toPixels } from '../src/lib/mapGroups.js'
 
 const square: number[][] = [
   [-80.123456789, 35.0],
@@ -158,5 +159,40 @@ describe.skipIf(!url)('meetup maps against Postgres', () => {
     expect(view.reach).toBeNull()
     expect(view.people).toEqual([expect.objectContaining({ lat: 35, lng: -79.5, area: null, shownMinutes: 30 })])
     await expect(as(stranger).maps.people({ meetupId })).rejects.toThrow('Join this meetup')
+  })
+})
+
+describe('groupPins', () => {
+  const venue = (id: string, lat: number, lng: number) => ({ id, lat, lng, kind: 'venue' })
+  // Three Morrisville places a few hundred meters apart, and one in Cary about 8 km away.
+  const pins = [
+    venue('a', 35.8235, -78.8256),
+    venue('b', 35.8251, -78.8231),
+    venue('c', 35.8219, -78.8282),
+    venue('d', 35.7915, -78.7811),
+    { id: 'me', lat: 35.8235, lng: -78.8256, kind: 'person' },
+  ]
+  const ids = (groups: { id: string }[][]) =>
+    groups.map((g) =>
+      g
+        .map((p) => p.id)
+        .sort()
+        .join(''),
+    )
+
+  it('puts places too close to tell apart at a region zoom into one group', () => {
+    expect(ids(groupPins(pins, 10)).sort()).toEqual(['abc', 'd', 'me'])
+  })
+
+  it('shows every place on its own once zoomed in', () => {
+    expect(ids(groupPins(pins, 16)).sort()).toEqual(['a', 'b', 'c', 'd', 'me'])
+  })
+
+  it('never groups people with places', () => {
+    expect(groupPins(pins, 5).find((g) => g.some((p) => p.id === 'me'))).toHaveLength(1)
+  })
+
+  it('places a point where Google does', () => {
+    expect(toPixels(0, 0, 0)).toEqual({ x: 128, y: 128 })
   })
 })

@@ -2,14 +2,16 @@ import { useQuery } from '@tanstack/react-query'
 import { useEffect, useRef, useState } from 'react'
 import type { ReachArea } from '../../server/maps/reach.js'
 import { loadGoogleMaps, onMapsAuthFailure } from '../lib/googleMaps'
+import { groupPins } from '../lib/mapGroups'
 import { useTheme } from '../lib/theme'
 import { useTRPC } from '../lib/trpc'
 
 /**
  * person: a member's starting town. town: a fair town being searched.
  * venue: a search result. listed: on the shortlist. winner: the picked place.
+ * group: several places too close together to show apart, with their count.
  */
-export type PinKind = 'person' | 'town' | 'venue' | 'listed' | 'winner'
+export type PinKind = 'person' | 'town' | 'venue' | 'listed' | 'winner' | 'group'
 
 export type MapPin = {
   id: string
@@ -35,11 +37,16 @@ const KIND_STYLE: Record<PinKind, { fill: string; stroke: string; ink: string; s
   venue: { fill: '#f59e0b', stroke: '#1c1409', ink: '#1c1409', scale: 11, z: 3 },
   listed: { fill: '#b45309', stroke: '#ffffff', ink: '#ffffff', scale: 12, z: 4 },
   winner: { fill: '#b45309', stroke: '#ffffff', ink: '#ffffff', scale: 15, z: 5 },
+  group: { fill: '#1c1409', stroke: '#f59e0b', ink: '#ffffff', scale: 14, z: 3.5 },
 }
 
 /** Zooming in closer than this on a fit shows only a block or two. */
 const MAX_FIT_ZOOM = 15
 const SINGLE_PIN_ZOOM = 14
+/** Past this zoom, places still sharing a pin sit at the same spot. */
+const MAX_GROUP_ZOOM = 18
+const GROUP_PREFIX = 'group:'
+const GROUP_JOIN = '|'
 
 /**
  * A Google map of pins and shaded areas. Shows nothing when this deployment
@@ -110,7 +117,7 @@ export function MeetupMap(props: {
         const pins = new Data({ map: instance })
         pins.addListener('click', (e: google.maps.Data.MouseEvent) => {
           const id = e.feature.getId()
-          if (typeof id === 'string') onSelect.current?.(id)
+          if (typeof id === 'string' && !id.startsWith(GROUP_PREFIX)) onSelect.current?.(id)
         })
         map.current = { map: instance, pins, areas, core }
         fitted.current = ''
@@ -130,29 +137,52 @@ export function MeetupMap(props: {
   const areasKey = JSON.stringify(props.showAreas === false ? [] : (props.areas ?? []))
   const selectedId = props.selectedId ?? null
 
-  // Pins, refit only when the set of places changes.
+  // Pins, regrouped whenever the zoom changes, and refit only when the set of places changes.
   useEffect(() => {
     const m = map.current
     if (!m) return
     const pins: MapPin[] = JSON.parse(pinsKey)
-    m.pins.forEach((f) => m.pins.remove(f))
-    for (const pin of pins) {
-      m.pins.add({ id: pin.id, geometry: { lat: pin.lat, lng: pin.lng }, properties: { pin } })
+
+    const draw = () => {
+      const zoom = m.map.getZoom() ?? 4
+      m.pins.forEach((f) => m.pins.remove(f))
+      for (const group of groupPins(pins, zoom)) {
+        const [first] = group
+        if (group.length === 1) {
+          m.pins.add({ id: first!.id, geometry: { lat: first!.lat, lng: first!.lng }, properties: { pin: first } })
+          continue
+        }
+        // Places too close to tell apart at this zoom share one pin with their count.
+        const lat = group.reduce((sum, p) => sum + p.lat, 0) / group.length
+        const lng = group.reduce((sum, p) => sum + p.lng, 0) / group.length
+        const pin: MapPin = {
+          id: `${GROUP_PREFIX}${group.map((p) => p.id).join(GROUP_JOIN)}`,
+          lat,
+          lng,
+          kind: 'group',
+          text: String(group.length),
+          title: `${group.length} places here: ${group.map((p) => p.title).join(', ')}. Tap to zoom in.`,
+        }
+        m.pins.add({ id: pin.id, geometry: { lat, lng }, properties: { pin, members: group } })
+      }
     }
+
     m.pins.setStyle((feature) => {
       const pin = feature.getProperty('pin') as MapPin
+      const members = (feature.getProperty('members') as MapPin[] | undefined) ?? null
       const look = KIND_STYLE[pin.kind]
-      const selected = pin.id === selectedId
+      const selected = members ? members.some((p) => p.id === selectedId) : pin.id === selectedId
+      const scale = look.scale + (selected ? 3 : 0)
       return {
         title: pin.title,
         zIndex: selected ? 10 : look.z,
         icon: {
           path: m.core.SymbolPath.CIRCLE,
-          scale: look.scale + (selected ? 3 : 0),
+          scale,
           fillColor: pin.kind === 'person' && pin.color ? pin.color : look.fill,
           fillOpacity: 1,
-          strokeColor: selected ? '#1c1409' : look.stroke,
-          strokeWeight: selected ? 3 : 2,
+          strokeColor: selected && pin.kind !== 'group' ? '#1c1409' : look.stroke,
+          strokeWeight: pin.kind === 'group' ? 3 : selected ? 3 : 2,
         },
         label: pin.text
           ? { text: pin.text, color: look.ink, fontSize: pin.kind === 'winner' ? '15px' : '12px', fontWeight: '700' }
@@ -160,21 +190,46 @@ export function MeetupMap(props: {
       }
     })
 
-    const placesKey = pins.map((p) => `${p.id}@${p.lat},${p.lng}`).join('|')
-    if (pins.length === 0 || fitted.current === placesKey) return
-    fitted.current = placesKey
-    if (pins.length === 1) {
-      m.map.setCenter({ lat: pins[0]!.lat, lng: pins[0]!.lng })
-      m.map.setZoom(SINGLE_PIN_ZOOM)
-      return
-    }
-    const bounds = new m.core.LatLngBounds()
-    for (const p of pins) bounds.extend({ lat: p.lat, lng: p.lng })
-    m.map.fitBounds(bounds, 40)
-    m.core.event.addListenerOnce(m.map, 'idle', () => {
-      const zoom = m.map.getZoom()
-      if (zoom !== undefined && zoom > MAX_FIT_ZOOM) m.map.setZoom(MAX_FIT_ZOOM)
+    draw()
+    const onZoom = m.map.addListener('zoom_changed', draw)
+    const onGroupClick = m.pins.addListener('click', (e: google.maps.Data.MouseEvent) => {
+      const members = e.feature.getProperty('members') as MapPin[] | undefined
+      if (!members) return
+      const bounds = new m.core.LatLngBounds()
+      for (const p of members) bounds.extend({ lat: p.lat, lng: p.lng })
+      const zoom = m.map.getZoom() ?? 4
+      // Places at the very same spot never come apart, so past street level pick the first.
+      if (zoom >= MAX_GROUP_ZOOM) {
+        onSelect.current?.(members[0]!.id)
+        return
+      }
+      m.map.fitBounds(bounds, 60)
+      m.core.event.addListenerOnce(m.map, 'idle', () => {
+        const after = m.map.getZoom()
+        if (after !== undefined && after <= zoom) m.map.setZoom(Math.min(zoom + 2, MAX_GROUP_ZOOM))
+      })
     })
+
+    const placesKey = pins.map((p) => `${p.id}@${p.lat},${p.lng}`).join('|')
+    if (pins.length > 0 && fitted.current !== placesKey) {
+      fitted.current = placesKey
+      if (pins.length === 1) {
+        m.map.setCenter({ lat: pins[0]!.lat, lng: pins[0]!.lng })
+        m.map.setZoom(SINGLE_PIN_ZOOM)
+      } else {
+        const bounds = new m.core.LatLngBounds()
+        for (const p of pins) bounds.extend({ lat: p.lat, lng: p.lng })
+        m.map.fitBounds(bounds, 40)
+        m.core.event.addListenerOnce(m.map, 'idle', () => {
+          const zoom = m.map.getZoom()
+          if (zoom !== undefined && zoom > MAX_FIT_ZOOM) m.map.setZoom(MAX_FIT_ZOOM)
+        })
+      }
+    }
+    return () => {
+      onZoom.remove()
+      onGroupClick.remove()
+    }
   }, [ready, pinsKey, selectedId])
 
   // Shaded areas, under the pins.

@@ -147,7 +147,8 @@ export function DiscoveryMap(props: {
           {areas.length && showAreas
             ? 'The fair towns sit where the shaded areas overlap. Each area starts from that person’s town. '
             : ''}
-          Numbers match the venue list; tap a pin to jump to its card.
+          Numbers match the venue list; tap a pin to jump to its card. A dark pin with a count holds places too close
+          together to show apart; tap it to zoom in.
           {people.data?.failed ? ' Some drive areas couldn’t be drawn just now.' : ''}
           {reach?.source === 'geoapify' ? (
             <>
@@ -194,7 +195,10 @@ export function BallotMap({ items }: { items: ShortlistItem[] }) {
             ) : null}
           </p>
         ) : (
-          <p className="muted small">Tap a pin to see which place it is.</p>
+          <p className="muted small">
+            Tap a pin to see which place it is. A dark pin with a count holds places too close together to show apart;
+            tap it to zoom in.
+          </p>
         )}
       </div>
     </div>

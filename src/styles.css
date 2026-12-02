@@ -419,6 +419,14 @@ textarea:focus {
 textarea {
   resize: vertical;
 }
+input[type='checkbox'],
+input[type='radio'] {
+  width: auto;
+  flex: none;
+  margin: 0;
+  padding: 0;
+  accent-color: var(--accent);
+}
 input[type='range'] {
   padding: 0;
   border: 0;
