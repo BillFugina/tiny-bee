@@ -15,6 +15,7 @@ import {
 } from '../../../shared/schemas'
 import { CheckIcon, ClockIcon, MapPinIcon, PlusIcon, SearchIcon } from '../../components/icons'
 import { useTRPC } from '../../lib/trpc'
+import { pinLetter } from '../../lib/mapGroups'
 import { FieldErrors } from './FieldErrors'
 import { DiscoveryMap } from './MeetupMaps'
 import { TownCard } from './TownCard'
@@ -123,7 +124,7 @@ export function VenueFinder(props: {
           {search.data.venues.map((v, i) => (
             <li key={v.placeId} id={`venue-${v.placeId}`}>
               <TownCard
-                marker={String(i + 1)}
+                marker={pinLetter(i)}
                 area={{
                   id: v.placeId,
                   name: v.name,

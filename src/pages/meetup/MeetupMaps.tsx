@@ -4,6 +4,7 @@ import { useState } from 'react'
 import type { AppRouter } from '../../../server/routers/index.js'
 import { MeetupMap, PERSON_COLORS, type MapArea, type MapPin } from '../../components/MeetupMap'
 import { formatMinutes } from '../../lib/format'
+import { pinLetter } from '../../lib/mapGroups'
 import { useTRPC } from '../../lib/trpc'
 
 type ShortlistItem = inferRouterOutputs<AppRouter>['shortlist']['list']['items'][number]
@@ -90,7 +91,7 @@ export function DiscoveryMap(props: {
       lat: v.lat,
       lng: v.lng,
       kind: v.listed ? ('listed' as const) : ('venue' as const),
-      text: String(i + 1),
+      text: pinLetter(i),
       title: v.listed ? `${i + 1}. ${v.name} (on the shortlist)` : `${i + 1}. ${v.name}`,
     })),
     ...props.shortlist
@@ -147,7 +148,7 @@ export function DiscoveryMap(props: {
           {areas.length && showAreas
             ? 'The fair towns sit where the shaded areas overlap. Each area starts from that person’s town. '
             : ''}
-          Numbers match the venue list; tap a pin to jump to its card. A dark pin with a count holds places too close
+          Letters match the venue list; tap a pin to jump to its card. A dark pin with a count holds places too close
           together to show apart; tap it to zoom in.
           {people.data?.failed ? ' Some drive areas couldn’t be drawn just now.' : ''}
           {reach?.source === 'geoapify' ? (

@@ -10,7 +10,7 @@ import { createTownDirectory } from '../server/places/directory.js'
 import { appRouter } from '../server/routers/index.js'
 import { createCallerFactory, type SessionUser } from '../server/trpc.js'
 import { fixtureTowns } from './fixtures/towns.js'
-import { groupPins, toPixels } from '../src/lib/mapGroups.js'
+import { groupPins, pinLetter, toPixels } from '../src/lib/mapGroups.js'
 
 const square: number[][] = [
   [-80.123456789, 35.0],
@@ -201,5 +201,11 @@ describe('groupPins', () => {
 
   it('places a point where Google does', () => {
     expect(toPixels(0, 0, 0)).toEqual({ x: 128, y: 128 })
+  })
+})
+
+describe('pinLetter', () => {
+  it('goes A to Z, then AA on', () => {
+    expect([0, 1, 25, 26, 27, 39].map(pinLetter)).toEqual(['A', 'B', 'Z', 'AA', 'AB', 'AN'])
   })
 })

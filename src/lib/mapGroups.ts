@@ -57,3 +57,14 @@ export function groupPins<P extends Groupable>(pins: P[], zoom: number): P[][] {
   }
   return [...alone, ...groups.map((g) => g.pins)]
 }
+
+/** The letter a venue goes by on the map and its card: A to Z, then AA, AB and on. */
+export function pinLetter(index: number): string {
+  let n = index
+  let out = ''
+  do {
+    out = String.fromCharCode(65 + (n % 26)) + out
+    n = Math.floor(n / 26) - 1
+  } while (n >= 0)
+  return out
+}
