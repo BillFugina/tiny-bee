@@ -34,9 +34,14 @@ export function CheckIn({ meetupId, onOffer }: { meetupId: string; onOffer: (ste
     defaultValues: { text: '' },
     validators: { onSubmit: messageForm },
     onSubmit: async ({ value, formApi }) => {
+      // Clear the box as soon as the message posts; the chat shows it while
+      // the planner answers.
+      formApi.reset()
       try {
         await send.mutateAsync({ meetupId, text: value.text })
-        formApi.reset()
+      } catch {
+        // Not sent: put the message back so it isn't lost. The error shows under the box.
+        if (formApi.getFieldValue('text') === '') formApi.setFieldValue('text', value.text)
       } finally {
         // The Send button is disabled while the planner answers, which drops
         // focus when it was clicked; put the cursor back to keep chatting.
