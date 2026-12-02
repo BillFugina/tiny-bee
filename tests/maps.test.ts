@@ -192,6 +192,13 @@ describe('groupPins', () => {
     expect(groupPins(pins, 5).find((g) => g.some((p) => p.id === 'me'))).toHaveLength(1)
   })
 
+  it('merges a chain of near places so no two drawn pins overlap', () => {
+    // At zoom 10 a pixel is about 0.00137 degrees of longitude: offsets of 0, 25 and 27 pixels.
+    const px = 360 / (256 * 2 ** 10)
+    const chain = [venue('x', 0, 0), venue('y', 0, 25 * px), venue('z', 0, 27 * px)]
+    expect(ids(groupPins(chain, 10))).toEqual(['xyz'])
+  })
+
   it('places a point where Google does', () => {
     expect(toPixels(0, 0, 0)).toEqual({ x: 128, y: 128 })
   })

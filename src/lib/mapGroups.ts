@@ -3,8 +3,8 @@
  * from the map component so it can be tested without Google's script.
  */
 
-/** Venue pins whose centers are closer than this, in screen pixels, share one pin. */
-export const GROUP_PX = 26
+/** Pins closer than this, in screen pixels, overlap: a group pin is about 14 px across its radius, a venue pin 11, plus their outlines. */
+export const GROUP_PX = 30
 
 type Groupable = { lat: number; lng: number; kind: string }
 
@@ -24,17 +24,36 @@ export function toPixels(lat: number, lng: number, zoom: number) {
  * always show on their own.
  */
 export function groupPins<P extends Groupable>(pins: P[], zoom: number): P[][] {
-  const groups: { at: { x: number; y: number }; pins: P[] }[] = []
+  type Group = { x: number; y: number; pins: P[] }
   const alone: P[][] = []
+  const groups: Group[] = []
   for (const pin of pins) {
-    if (pin.kind !== 'venue' && pin.kind !== 'listed') {
-      alone.push([pin])
-      continue
+    if (pin.kind !== 'venue' && pin.kind !== 'listed') alone.push([pin])
+    else groups.push({ ...toPixels(pin.lat, pin.lng, zoom), pins: [pin] })
+  }
+  // Merge the two closest groups until every group's center, where its pin is
+  // drawn, sits at least GROUP_PX from every other, so no two pins overlap.
+  for (;;) {
+    let best: [number, number] | null = null
+    let bestGap = GROUP_PX
+    for (let i = 0; i < groups.length; i++) {
+      for (let j = i + 1; j < groups.length; j++) {
+        const gap = Math.hypot(groups[i]!.x - groups[j]!.x, groups[i]!.y - groups[j]!.y)
+        if (gap < bestGap) {
+          bestGap = gap
+          best = [i, j]
+        }
+      }
     }
-    const at = toPixels(pin.lat, pin.lng, zoom)
-    const near = groups.find((g) => Math.hypot(g.at.x - at.x, g.at.y - at.y) < GROUP_PX)
-    if (near) near.pins.push(pin)
-    else groups.push({ at, pins: [pin] })
+    if (!best) break
+    const [a, b] = [groups[best[0]]!, groups[best[1]]!]
+    const n = a.pins.length + b.pins.length
+    groups[best[0]] = {
+      x: (a.x * a.pins.length + b.x * b.pins.length) / n,
+      y: (a.y * a.pins.length + b.y * b.pins.length) / n,
+      pins: [...a.pins, ...b.pins],
+    }
+    groups.splice(best[1], 1)
   }
   return [...alone, ...groups.map((g) => g.pins)]
 }
