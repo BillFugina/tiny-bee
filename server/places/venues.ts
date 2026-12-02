@@ -73,13 +73,61 @@ export const NEED_CONDITIONS: Partial<Record<VenueNeed, string>> = {
   dogs: 'dogs.yes',
 }
 
-export type GeoapifyVenueOptions = { fetchImpl?: typeof fetch; timeoutMs?: number }
+export type GeoapifyVenueOptions = {
+  fetchImpl?: typeof fetch
+  timeoutMs?: number
+  /** Most calls started in any one second. Geoapify's free plan allows 5. */
+  perSecond?: number
+  now?: () => number
+  sleep?: (ms: number) => Promise<void>
+}
+
+/** A little over a second, so clock jitter can't squeeze a sixth call in. */
+const PACE_WINDOW_MS = 1050
+
+/**
+ * Holds each call until fewer than `perSecond` have started in the last
+ * second. One venue search asks for several spots at once, and Geoapify
+ * answers 429 past its per-second limit. Per function instance only.
+ */
+export function pacer({
+  perSecond,
+  now = () => Date.now(),
+  sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms)),
+}: {
+  perSecond: number
+  now?: () => number
+  sleep?: (ms: number) => Promise<void>
+}) {
+  const starts: number[] = []
+  let queue: Promise<void> = Promise.resolve()
+  return {
+    /** Resolves when the next call may start. Calls go in the order they asked. */
+    wait(): Promise<void> {
+      const turn = queue.then(async () => {
+        for (;;) {
+          const t = now()
+          while (starts.length && t - starts[0]! >= PACE_WINDOW_MS) starts.shift()
+          if (starts.length < perSecond) {
+            starts.push(t)
+            return
+          }
+          await sleep(PACE_WINDOW_MS - (t - starts[0]!))
+        }
+      })
+      queue = turn
+      return turn
+    },
+  }
+}
 
 export function geoapifyVenueSearch(apiKey: string, options: GeoapifyVenueOptions = {}): VenueSearch {
   if (!apiKey) throw new Error('GEOAPIFY_API_KEY is empty')
-  const { fetchImpl = fetch, timeoutMs = TIMEOUT_MS } = options
+  const { fetchImpl = fetch, timeoutMs = TIMEOUT_MS, perSecond = 5, now, sleep } = options
+  const pace = pacer({ perSecond, now, sleep })
 
   async function call(params: URLSearchParams, confirmed: readonly VenueNeed[]): Promise<FoundVenue[]> {
+    await pace.wait()
     params.set('lang', 'en')
     params.set('apiKey', apiKey)
     const response = await fetchImpl(`${ENDPOINT}?${params}`, { signal: AbortSignal.timeout(timeoutMs) })

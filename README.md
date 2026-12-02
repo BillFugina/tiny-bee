@@ -210,11 +210,14 @@ the check-in, like a budget, stay per meetup.
 
 On the venues step, Tiny Bee looks for real places with Geoapify's
 Places API (`server/places/venues.ts`), using the same `GEOAPIFY_API_KEY` and
-daily credits as drive times (1 credit per 20 places). A search looks within
-8 km of the three fairest areas, keeps places confirmed to suit everyone first,
-then scores the finalists on everyone's drive time the same way as the towns.
-It asks for 40 places per area (2 credits each) and shows 10 at a time, with
-each area getting an even share; "Show more places" adds 10 more, up to 40,
+daily credits as drive times (1 credit per 20 places). A search looks across
+each of the three fairest areas at five spots (the center and 5 km north, east,
+south and west, 20 places each, so 5 credits an area) so results cover the
+whole town rather than the blocks nearest its center. Calls are paced to 5 a
+second for Geoapify's free plan. It keeps places confirmed to suit everyone
+first, picks finalists at least 1.5 km apart where the town allows, then scores
+them on everyone's drive time the same way as the towns. It shows 10 at a time,
+with each area getting an even share; "Show more places" adds 10 more, up to 40,
 without reshuffling the ones already shown. Each place is placed in its nearest town, and the winning venue settles the
 town. The Favor slider changes which towns are searched, and the page says where
 it looked. Each venue shows what the map lists: kind or cuisine, address,

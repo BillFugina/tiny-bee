@@ -1,7 +1,16 @@
 import { randomUUID } from 'node:crypto'
 import { inArray } from 'drizzle-orm'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
-import { fit, groupNeeds, NICE_BONUS_MINUTES, rankVenues, type LatLng } from '../domain/index.js'
+import {
+  distanceKm,
+  fit,
+  groupNeeds,
+  NICE_BONUS_MINUTES,
+  rankVenues,
+  searchSpots,
+  spacedPicks,
+  type LatLng,
+} from '../domain/index.js'
 import { createDb, type Db } from '../server/db/client.js'
 import { user } from '../server/db/schema.js'
 import type { VenueTools } from '../server/places/configuredVenues.js'
@@ -55,6 +64,26 @@ describe('spreading venues across areas', () => {
     const lopsided = [0, 0, 0, 0, 0, 1].map((from, i) => ({ from, i }))
     expect(spreadAcrossAreas(lopsided, 4).map((v) => v.i)).toEqual([0, 1, 2, 5])
     expect(spreadAcrossAreas([], 4)).toEqual([])
+  })
+})
+
+describe('searching the whole town', () => {
+  it('searches the center and a point each way, the same distance out', () => {
+    const center = { lat: 35.8, lng: -78.8 }
+    const spots = searchSpots(center, 5)
+    expect(spots).toHaveLength(5)
+    expect(spots[0]).toEqual(center)
+    for (const spot of spots.slice(1)) expect(distanceKm(center, spot)).toBeCloseTo(5, 1)
+  })
+
+  it('keeps picks apart, and fills in with close ones when there are too few', () => {
+    const at = (id: string, km: number) => ({ id, lat: 35, lng: -79 + km / 91.2 })
+    const ranked = [at('a', 0), at('b', 0.2), at('c', 0.4), at('d', 3), at('e', 6)]
+    expect(spacedPicks(ranked, 3, 1.5).map((p) => p.id)).toEqual(['a', 'd', 'e'])
+    expect(spacedPicks(ranked, 4, 1.5).map((p) => p.id)).toEqual(['a', 'b', 'd', 'e'])
+    // Points already taken elsewhere count too.
+    expect(spacedPicks(ranked, 2, 1.5, [at('x', 3)]).map((p) => p.id)).toEqual(['a', 'e'])
+    expect(spacedPicks(ranked, 0, 1.5)).toEqual([])
   })
 })
 
@@ -137,6 +166,30 @@ describe('Geoapify places', () => {
 
     await search.byName({ name: 'Green Fork', center, radiusKm: 15, limit: 6 })
     expect(urls[2]!.searchParams.get('name')).toBe('Green Fork')
+  })
+
+  it('paces calls to the per-second limit', async () => {
+    let t = 0
+    const started: number[] = []
+    const fetchImpl = (async () => {
+      started.push(t)
+      return new Response(JSON.stringify({ features: [] }))
+    }) as unknown as typeof fetch
+    const search = geoapifyVenueSearch('test-key', {
+      fetchImpl,
+      perSecond: 2,
+      now: () => t,
+      sleep: async (ms) => {
+        t += ms
+      },
+    })
+    const center = { lat: 35, lng: -79.5 }
+    await Promise.all(
+      Array.from({ length: 5 }, () =>
+        search.near({ center, radiusKm: 1, categories: ['catering.cafe'], conditions: [], limit: 20 }),
+      ),
+    )
+    expect(started).toEqual([0, 0, 1050, 1050, 2100])
   })
 
   it('throws on an error status without echoing the key', async () => {
@@ -264,8 +317,8 @@ describe.skipIf(!url)('venues against Postgres', () => {
       expect(v.times.map((t) => t.name).sort()).toEqual(['Friend', 'Tester'])
       expect(JSON.stringify(v)).not.toContain('vegetarian')
     }
-    // Searching asked the map once per fair area, all at once.
-    expect(result.searchedAreas.length + (result.nearHalfway ? 1 : 0)).toBe(calls.length)
+    // Searching asked the map at five spots in each fair area.
+    expect((result.searchedAreas.length + (result.nearHalfway ? 1 : 0)) * 5).toBe(calls.length)
     expect(result.searchedAreas).not.toContain('Midpoint')
 
     const first = result.venues[0]!
@@ -315,10 +368,20 @@ describe.skipIf(!url)('venues against Postgres', () => {
       meetupId,
       kind: 'restaurant',
     })
-    expect(centers.size).toBeGreaterThan(1)
+    expect(centers.size).toBeGreaterThan(5)
     expect(result.venues).toHaveLength(10)
-    const shown = new Set(result.venues.map((v) => v.name.split(' at ')[1]))
-    expect(shown.size).toBe(centers.size)
+    // Each area is searched at its center and four spots around it; find the
+    // centers, then check every area has a place on the page.
+    const key = (c: LatLng) => `${c.lat},${c.lng}`
+    const areaOf = new Map<string, string>()
+    for (const c of centers) {
+      const [lat, lng] = c.split(',').map(Number) as [number, number]
+      const spots = searchSpots({ lat, lng }, 5).map(key)
+      if (spots.slice(1).every((s) => centers.has(s))) for (const s of spots) areaOf.set(s, c)
+    }
+    expect(areaOf.size).toBe(centers.size)
+    const areasShown = new Set(result.venues.map((v) => areaOf.get(v.name.split(' at ')[1]!)))
+    expect(areasShown.size).toBe(centers.size / 5)
     expect(result.more).toBe(true)
 
     // "Show more" adds a page below and leaves the first page as it was.
