@@ -52,7 +52,7 @@ const DASHBOARD_LEAD =
   'Tiny Bee makes getting everyone together feel easy. Start with a name, then let the group shape the plan.'
 
 const VISITOR_LEAD =
-  "Tiny Bee helps a group find a place to meet that's fair to everyone. Each member privately tells the planner where they're starting from and how far they'll drive, then Tiny Bee suggests the fairest towns, builds a shortlist and runs a ranked-choice vote."
+  "Tiny Bee helps a group find a place to meet that's fair to everyone. Each member privately tells the planner where they're starting from and how far they'll drive, then Tiny Bee finds real venues in the fairest towns, the group shortlists a few and a ranked-choice vote picks one."
 
 /** The home page as a signed-out visitor sees it, with no data to load. Rendered to HTML at build time. */
 export function SignedOutHome() {
@@ -161,8 +161,8 @@ const STEPS = [
   },
   {
     icon: SparklesIcon,
-    title: 'Tiny Bee finds the fairest towns',
-    text: 'It ranks towns by drive time for the whole group, and you choose between the shortest longest drive and the least driving overall.',
+    title: 'Tiny Bee finds fair venues',
+    text: 'It looks for restaurants, bars, cafés and things to do where the drives are fairest for the whole group, and you choose between the shortest longest drive and the least driving overall.',
   },
   {
     icon: CheckSquareIcon,

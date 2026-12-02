@@ -393,7 +393,7 @@ export const plannerTools = {
 
   offer_step_button: tool({
     description:
-      "Shows a button under your reply that takes the member to a step of the meetup page. 'invite' is the organizer's step for inviting the group. 'towns' is the fairest towns and the shortlist, which opens once at least two members have a starting town. Use it when you suggest that step as what to do next, like when their check-in is done.",
+      "Shows a button under your reply that takes the member to a step of the meetup page. 'invite' is the organizer's step for inviting the group. 'towns' is the Venues step (finding venues, the shortlist and the vote), which opens once at least two members have a starting town. Use it when you suggest that step as what to do next, like when their check-in is done.",
     input: z.strictObject({ step: z.enum(PLAN_STEP_TARGETS).describe('The step the button opens') }),
     async run(ctx, { step }) {
       const meetup = await getMeetup(ctx.db, ctx.meetupId, ctx.userId)
@@ -413,7 +413,7 @@ export const plannerTools = {
       if (step === 'towns' && meetup.members.filter((m) => m.start && m.maxMinutes).length < 2) {
         throw new TRPCError({
           code: 'BAD_REQUEST',
-          message: 'The fairest towns open once at least two members have a starting town. Nothing to show yet.',
+          message: 'The Venues step opens once at least two members have a starting town. Nothing to show yet.',
         })
       }
       return { shown: true, step }

@@ -64,8 +64,8 @@ export function CheckIn({ meetupId, onOffer }: { meetupId: string; onOffer: (ste
   if (!history.data.enabled) {
     return (
       <p className="bubble planner">
-        The planner chat isn't switched on for this app yet. Set your starting point below and the fairest towns still
-        work.
+        The planner chat isn't switched on for this app yet. Set your starting point below and the venue search still
+        works.
       </p>
     )
   }
@@ -101,7 +101,7 @@ export function CheckIn({ meetupId, onOffer }: { meetupId: string; onOffer: (ste
         {offer ? (
           <li className="chat-offer">
             <button type="button" className="button" onClick={() => onOffer(offer)}>
-              {offer === 'invite' ? 'Go to invitations' : 'See the fairest towns'}
+              {offer === 'invite' ? 'Go to invitations' : 'Find venues'}
               <ArrowRightIcon size={16} />
             </button>
           </li>

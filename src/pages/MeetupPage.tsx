@@ -143,14 +143,14 @@ function MemberView({ meetupId }: { meetupId: string }) {
   const nextButton =
     after && stepOpen(after, ctx) ? (
       <button type="button" className="button" onClick={() => goTo(after)}>
-        {after === 'invite' ? 'Next: invite your group' : 'See the fairest towns'}
+        {after === 'invite' ? 'Next: invite your group' : 'Find venues'}
         <ArrowRightIcon size={16} />
       </button>
     ) : after === 'towns' ? (
       <p className="muted small">
         {ctx.ready === 0 || (ctx.ready === 1 && ctx.meReady)
-          ? 'The fairest towns open once someone else adds a starting point. This page updates on its own.'
-          : 'The fairest towns open once two members have a starting point.'}
+          ? 'Venues open once someone else adds a starting point. This page updates on its own.'
+          : 'Venues open once two members have a starting point.'}
       </p>
     ) : null
 
