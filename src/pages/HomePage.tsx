@@ -264,7 +264,8 @@ function MyMeetups({ status }: { status: ReactNode }) {
     onSubmit: async ({ value, formApi }) => {
       const created = await create.mutateAsync(value)
       formApi.reset()
-      await navigate(`/m/${created.id}`)
+      // Open the organizer's planner first, even when saved preferences filled it in.
+      await navigate(`/m/${created.id}?step=start`)
     },
   })
 
