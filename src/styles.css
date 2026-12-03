@@ -2009,6 +2009,112 @@ button.composer__send {
   width: 100%;
 }
 
+/* Phone: the shortlist bar pinned to the bottom, and the venue needs folded above the venues. */
+.discovery__side {
+  scroll-margin-top: 84px;
+}
+.shortlist-bar {
+  position: fixed;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  z-index: 9;
+  padding: 0 12px calc(12px + env(safe-area-inset-bottom));
+  transition:
+    transform 0.2s ease,
+    opacity 0.2s ease,
+    visibility 0.2s;
+}
+.shortlist-bar.is-hidden {
+  visibility: hidden;
+  opacity: 0;
+  transform: translateY(110%);
+}
+.shortlist-bar__inner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  max-width: 640px;
+  margin: 0 auto;
+  padding: 10px 10px 10px 18px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+  box-shadow:
+    0 18px 40px -18px rgb(245 158 11 / 55%),
+    var(--shadow-sm);
+}
+.shortlist-bar__text {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px 8px;
+  min-width: 0;
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.88rem;
+}
+.shortlist-bar__text strong {
+  color: var(--fg);
+  font-size: 0.95rem;
+}
+.shortlist-bar__hint {
+  flex-basis: 100%;
+  color: var(--accent-text);
+  font-size: 0.8rem;
+  font-weight: 600;
+}
+.shortlist-bar__go {
+  flex-shrink: 0;
+  min-height: 44px;
+}
+.venue-needs-fold {
+  gap: 0;
+  margin-bottom: 16px;
+  padding: 0;
+}
+.venue-needs-fold__summary {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 44px;
+  padding: 12px 18px;
+  color: var(--fg);
+  list-style: none;
+}
+.venue-needs-fold__summary::-webkit-details-marker {
+  display: none;
+}
+.venue-needs-fold__title {
+  display: flex;
+  flex: 1;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 0;
+}
+.venue-needs-fold__title .count-pill {
+  margin-left: 8px;
+}
+.venue-needs-fold__chevron {
+  flex-shrink: 0;
+  color: var(--muted);
+  transition: transform 0.15s ease;
+}
+.venue-needs-fold[open] .venue-needs-fold__chevron {
+  transform: rotate(180deg);
+}
+.venue-needs-fold__body {
+  display: grid;
+  padding: 2px 18px 18px;
+}
+@media (prefers-reduced-motion: reduce) {
+  .shortlist-bar,
+  .venue-needs-fold__chevron {
+    transition: none;
+  }
+}
+
 /* Voting. */
 .voting {
   display: grid;
@@ -2526,6 +2632,9 @@ button.segmented__option--on:hover:not(:disabled) {
   .discovery__side {
     position: sticky;
     top: 92px;
+  }
+  .shortlist-bar {
+    display: none;
   }
   .results__grid {
     grid-template-columns: minmax(0, 1.05fr) minmax(0, 0.95fr);
