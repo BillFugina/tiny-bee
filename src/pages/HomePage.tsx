@@ -91,9 +91,14 @@ function HomeHero(props: { lead?: string; figure?: boolean; action?: ReactNode; 
 
 function SignInPrompt() {
   return (
-    <Link to="/sign-in" className="button button--large">
-      Sign in to start a meetup <ArrowRightIcon size={18} />
-    </Link>
+    <>
+      <Link to="/sign-in" className="button button--large">
+        Sign in to start a meetup <ArrowRightIcon size={18} />
+      </Link>
+      <Link to="/sample" className="button button--large button--soft">
+        See a sample meetup
+      </Link>
+    </>
   )
 }
 
