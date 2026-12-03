@@ -23,17 +23,14 @@ import { describeSaved } from '../lib/savedPrefs'
 import { useTRPC } from '../lib/trpc'
 
 export function HomePage() {
-  const trpc = useTRPC()
-  const health = useQuery(trpc.health.queryOptions())
   const { data: session, isPending } = authClient.useSession()
-  const status = <ApiStatus text={describeHealth(health)} ok={health.data?.ok} />
 
   if (isPending) return <HomeHero />
   if (session) {
     return (
       <div className="home home--dashboard">
         <HomeHero lead={DASHBOARD_LEAD} />
-        <MyMeetups status={status} />
+        <MyMeetups />
         <UsualPreferences />
         <AgentCallout />
       </div>
@@ -41,7 +38,7 @@ export function HomePage() {
   }
   return (
     <div className="home">
-      <HomeHero action={<SignInPrompt />} status={status} figure />
+      <HomeHero action={<SignInPrompt />} figure />
       <HowItWorks />
       <AgentCallout />
     </div>
@@ -65,7 +62,7 @@ export function SignedOutHome() {
   )
 }
 
-function HomeHero(props: { lead?: string; figure?: boolean; action?: ReactNode; status?: ReactNode }) {
+function HomeHero(props: { lead?: string; figure?: boolean; action?: ReactNode }) {
   return (
     <section className={props.figure ? 'hero hero--figure' : 'hero'} aria-labelledby="home-title">
       <div className="hero__copy">
@@ -77,12 +74,7 @@ function HomeHero(props: { lead?: string; figure?: boolean; action?: ReactNode; 
           Make time for the people you like.
         </h1>
         <p className="lead">{props.lead ?? VISITOR_LEAD}</p>
-        {props.action || props.status ? (
-          <div className="hero__actions">
-            {props.action}
-            {props.status}
-          </div>
-        ) : null}
+        {props.action ? <div className="hero__actions">{props.action}</div> : null}
       </div>
       {props.figure ? <RouteFigure /> : null}
     </section>
@@ -99,15 +91,6 @@ function SignInPrompt() {
         See a sample meetup
       </Link>
     </>
-  )
-}
-
-function ApiStatus({ text, ok }: { text: string; ok?: boolean }) {
-  return (
-    <span className="status-pill" role="status">
-      <span className={ok ? 'status-pill__dot' : 'status-pill__dot status-pill__dot--off'} aria-hidden="true" />
-      API: {text}
-    </span>
   )
 }
 
@@ -228,20 +211,6 @@ function AgentCallout() {
   )
 }
 
-function describeHealth(health: {
-  isPending: boolean
-  error: { message: string } | null
-  data?: { ok: boolean; checks: { authSecret: boolean; database: string } }
-}): string {
-  if (health.isPending) return 'checking…'
-  if (!health.data) return `down (${health.error?.message ?? 'no response'})`
-  if (health.data.ok) return 'up'
-  const problems: string[] = []
-  if (!health.data.checks.authSecret) problems.push('BETTER_AUTH_SECRET missing or too short')
-  if (health.data.checks.database !== 'ok') problems.push(`database ${health.data.checks.database}`)
-  return `up, but ${problems.join('; ')}`
-}
-
 const startedOn = new Intl.DateTimeFormat(undefined, { month: 'short', day: 'numeric', year: 'numeric' })
 
 type Phase = 'planning' | 'voting' | 'decided'
@@ -252,7 +221,7 @@ const PHASE_CARD: Record<Phase, { label: string; place: string; icon: typeof Use
   decided: { label: 'Finished', place: 'Place decided', icon: CheckIcon },
 }
 
-function MyMeetups({ status }: { status: ReactNode }) {
+function MyMeetups() {
   const trpc = useTRPC()
   const queryClient = useQueryClient()
   const navigate = useNavigate()
@@ -386,7 +355,6 @@ function MyMeetups({ status }: { status: ReactNode }) {
           <ClockIcon size={14} />
           Past meetups stay here as little reminders.
         </p>
-        <div className="home-status">{status}</div>
       </section>
     </>
   )
