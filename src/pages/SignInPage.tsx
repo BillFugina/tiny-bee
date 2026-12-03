@@ -15,11 +15,12 @@ const credentials = z.object({
 type Mode = 'sign-in' | 'sign-up'
 
 export function SignInPage() {
-  const [mode, setMode] = useState<Mode>('sign-in')
+  const [params] = useSearchParams()
+  // An invite's "Create an account to join" lands here ready to sign up.
+  const [mode, setMode] = useState<Mode>(params.get('mode') === 'sign-up' ? 'sign-up' : 'sign-in')
   const [error, setError] = useState<string | null>(null)
   const [notice, setNotice] = useState<string | null>(null)
   const navigate = useNavigate()
-  const [params] = useSearchParams()
   const next = safeNext(params.get('next'))
   // An agent sent the member here to connect; after sign-in, Better Auth says where to go next.
   const forAgent = isAgentSignIn(params)

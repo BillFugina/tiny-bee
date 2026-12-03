@@ -581,6 +581,44 @@ button.chip:hover:not(:disabled) {
   max-width: 520px;
   margin: 0 auto;
 }
+/* The invite link before sign-in. */
+.invite h1,
+.invite p {
+  margin: 0;
+}
+.invite .kicker {
+  margin-bottom: 0;
+}
+.invite__lead {
+  font-size: 1.05rem;
+  line-height: 1.6;
+}
+.invite__how {
+  display: grid;
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.invite__how li {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  color: var(--body);
+}
+.invite__how svg {
+  flex-shrink: 0;
+  margin-top: 3px;
+  color: var(--accent-text);
+}
+.invite__join {
+  justify-self: start;
+}
+@media (max-width: 520px) {
+  .invite__join {
+    justify-self: stretch;
+  }
+}
 .page-narrow {
   max-width: 780px;
 }

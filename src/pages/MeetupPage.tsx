@@ -26,7 +26,7 @@ import { VenueNeeds } from './meetup/VenueNeeds'
 import { StatusBand, type Stage } from './meetup/StatusBand'
 import { Vote } from './meetup/Vote'
 import { useLiveMeetup } from './meetup/useLiveMeetup'
-import { ArrowRightIcon, SparklesIcon, UsersIcon } from '../components/icons'
+import { ArrowRightIcon, MapPinIcon, SparklesIcon, UsersIcon } from '../components/icons'
 
 export function MeetupPage() {
   const { meetupId = '' } = useParams()
@@ -34,18 +34,61 @@ export function MeetupPage() {
   const { data: session, isPending } = authClient.useSession()
 
   if (isPending) return <p className="muted">Loading…</p>
-  if (!session) {
+  if (!session) return <SignedOutInvite meetupId={meetupId} next={location.pathname} />
+  return <SignedInMeetup meetupId={meetupId} />
+}
+
+/**
+ * The invite link before sign-in: which meetup, who sent it, what Tiny Bee
+ * does, and a way in that comes back here. Shows only the title and the
+ * organizer's name; members, starts and places stay behind sign-in.
+ */
+function SignedOutInvite({ meetupId, next }: { meetupId: string; next: string }) {
+  const trpc = useTRPC()
+  const invite = useQuery(trpc.meetups.invitePreview.queryOptions({ meetupId }, { retry: false }))
+  const back = encodeURIComponent(next)
+
+  if (invite.isPending) return <p className="muted">Loading…</p>
+  if (!invite.data) {
     return (
       <section className="card narrow">
-        <h1>You're invited to a meetup</h1>
-        <p>
-          <Link to={`/sign-in?next=${encodeURIComponent(location.pathname)}`}>Sign in or create an account</Link> to
-          join it.
-        </p>
+        <h1>Meetup not found</h1>
+        <p className="muted">Check the link, or ask whoever shared it for a new one.</p>
+        <Link to="/">Go to the Tiny Bee home page</Link>
       </section>
     )
   }
-  return <SignedInMeetup meetupId={meetupId} />
+  const { title, organizer } = invite.data
+  return (
+    <section className="card narrow invite" aria-labelledby="invite-title">
+      <p className="kicker kicker--icon">
+        <UsersIcon size={16} />
+        You're invited
+      </p>
+      <h1 id="invite-title">{title}</h1>
+      <p className="lead invite__lead">
+        {organizer
+          ? `${organizer} is planning this meetup on Tiny Bee.`
+          : 'You were invited to plan this meetup on Tiny Bee.'}
+      </p>
+      <ul className="invite__how">
+        <li>
+          <MapPinIcon size={18} />
+          <span>Tell the planner where you're starting from and the longest drive you'd make.</span>
+        </li>
+        <li>
+          <SparklesIcon size={18} />
+          <span>Tiny Bee finds places that are fair for everyone, and the group picks one with a ranked vote.</span>
+        </li>
+      </ul>
+      <Link to={`/sign-in?mode=sign-up&next=${back}`} className="button button--large invite__join">
+        Create an account to join <ArrowRightIcon size={18} />
+      </Link>
+      <p className="muted small">
+        Already have an account? <Link to={`/sign-in?next=${back}`}>Sign in</Link>
+      </p>
+    </section>
+  )
 }
 
 function SignedInMeetup({ meetupId }: { meetupId: string }) {

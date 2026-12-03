@@ -3,6 +3,7 @@ import {
   createMeetup,
   fairAreas,
   getMeetup,
+  invitePreview,
   joinMeetup,
   listMyMeetups,
   previewMeetup,
@@ -19,7 +20,7 @@ import {
   setExactStartInput,
   setStartInput,
 } from '../../shared/schemas.js'
-import { meetupChangeProcedure, protectedProcedure, router } from '../trpc.js'
+import { meetupChangeProcedure, protectedProcedure, publicProcedure, router } from '../trpc.js'
 
 /** Each lookup costs a Geoapify credit; a debounced search box stays well under this. */
 const addressLookups = rateLimiter({ limit: 30, windowMs: 60_000 })
@@ -29,6 +30,8 @@ export const meetupsRouter = router({
     .input(createMeetupInput)
     .mutation(({ ctx, input }) => createMeetup(ctx.db, input, ctx.user.id)),
   listMine: protectedProcedure.query(({ ctx }) => listMyMeetups(ctx.db, ctx.user.id)),
+  /** For the invite link before sign-in: title and organizer only. */
+  invitePreview: publicProcedure.input(meetupIdInput).query(({ ctx, input }) => invitePreview(ctx.db, input.meetupId)),
   preview: protectedProcedure
     .input(meetupIdInput)
     .query(({ ctx, input }) => previewMeetup(ctx.db, input.meetupId, ctx.user.id)),
