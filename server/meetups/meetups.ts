@@ -67,6 +67,28 @@ export async function previewMeetup(db: Db, meetupId: string, userId: string) {
   return { ...found, memberCount: members?.n ?? 0, isMember }
 }
 
+/**
+ * What anyone holding the invite link sees before signing in: the meetup's
+ * title and the organizer's display name, nothing about members or places.
+ * The link's random id is what grants this. A name that is really an email
+ * address (sign-up falls back to the email when no name is given) is left out.
+ */
+export async function invitePreview(db: Db, meetupId: string) {
+  const [found] = await db
+    .select({ title: meetup.title, organizer: user.name })
+    .from(meetup)
+    .innerJoin(user, eq(user.id, meetup.organizerId))
+    .where(eq(meetup.id, meetupId))
+  if (!found) throw new TRPCError({ code: 'NOT_FOUND', message: 'That meetup does not exist.' })
+  return { title: found.title, organizer: publicName(found.organizer) }
+}
+
+/** A display name safe to show signed-out visitors, or null when it's blank or looks like an email. */
+export function publicName(name: string): string | null {
+  const trimmed = name.trim()
+  return trimmed === '' || trimmed.includes('@') ? null : trimmed
+}
+
 export async function joinMeetup(db: Db, meetupId: string, userId: string) {
   const [found] = await db.select({ id: meetup.id }).from(meetup).where(eq(meetup.id, meetupId))
   if (!found) throw new TRPCError({ code: 'NOT_FOUND', message: 'That meetup does not exist.' })

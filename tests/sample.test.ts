@@ -14,6 +14,7 @@ const meetupId = SAMPLE_MEETUP_ID
 /** Reads the meetup page makes that the sample switches off, and why they never run. */
 const NOT_CALLED: Record<string, string> = {
   'meetups.preview': 'only for people who have not joined; the sample viewer is a member',
+  'meetups.invitePreview': 'only for signed-out visitors to a real invite link; the sample renders the member view',
   'meetups.suggestAddresses': 'exact addresses are off (addressSearch is false)',
   'maps.people': 'maps are off (maps.config is null)',
   'venues.ratings': 'ratings are off (venues.available.ratings is false)',

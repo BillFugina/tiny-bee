@@ -27,6 +27,12 @@ describe('public procedures', () => {
     })
   })
 
+  it('invite preview validates input before touching the database', async () => {
+    await expect(
+      createCaller({ db: noDb, user: null, towns }).meetups.invitePreview({ meetupId: 'not-a-uuid' }),
+    ).rejects.toMatchObject({ code: 'BAD_REQUEST' })
+  })
+
   it('me is null when signed out', async () => {
     expect(await createCaller({ db: noDb, user: null, towns }).me()).toBeNull()
   })
@@ -102,6 +108,10 @@ describe.skipIf(!url)('meetups against Postgres', () => {
 
   it('lets someone with the link join, set a start and see fair areas', async () => {
     const { id: meetupId } = await as(me).meetups.create({ title: 'Halfway lunch' })
+
+    // Signed out, the link shows only the title and the organizer's name.
+    const signedOut = await createCaller({ db, user: null, towns }).meetups.invitePreview({ meetupId })
+    expect(signedOut).toEqual({ title: 'Halfway lunch', organizer: 'Tester' })
 
     const preview = await as(friend).meetups.preview({ meetupId })
     expect(preview).toMatchObject({ title: 'Halfway lunch', organizer: 'Tester', memberCount: 1, isMember: false })
@@ -196,6 +206,9 @@ describe.skipIf(!url)('meetups against Postgres', () => {
       code: 'BAD_REQUEST',
     })
     await expect(as(stranger).meetups.preview({ meetupId: randomUUID() })).rejects.toMatchObject({ code: 'NOT_FOUND' })
+    await expect(
+      createCaller({ db, user: null, towns }).meetups.invitePreview({ meetupId: randomUUID() }),
+    ).rejects.toMatchObject({ code: 'NOT_FOUND' })
     await expect(as(stranger).meetups.join({ meetupId: randomUUID() })).rejects.toMatchObject({ code: 'NOT_FOUND' })
   })
 
@@ -309,6 +322,18 @@ describe.skipIf(!url)('meetups against Postgres', () => {
         })
         .where(mine),
     ).rejects.toThrow()
+  })
+
+  it('leaves an email-like organizer name out of the signed-out invite', async () => {
+    const emailNamed = newUser('someone@example.com')
+    await db.insert(user).values({ id: emailNamed.id, email: emailNamed.email, name: emailNamed.name })
+    try {
+      const { id: meetupId } = await as(emailNamed).meetups.create({ title: 'Quiz night' })
+      const invite = await createCaller({ db, user: null, towns }).meetups.invitePreview({ meetupId })
+      expect(invite).toEqual({ title: 'Quiz night', organizer: null })
+    } finally {
+      await db.delete(user).where(eq(user.id, emailNamed.id))
+    }
   })
 
   it('refuses a half-written start at the database', async () => {

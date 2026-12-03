@@ -13,7 +13,9 @@ works today and what's planned.
 
 - **Sign-in:** email and password, or a sign-in link by email.
 - **Meetups:** create one, share its invite link, or email invites from the
-  meetup page and see who was invited and who joined.
+  meetup page and see who was invited and who joined. Someone who opens the
+  link signed out sees the meetup's name, who's planning it and how Tiny Bee
+  works, with a button that opens sign-up.
 - **Private check-in:** each member chats with a planner agent (Claude) that
   saves their starting town, longest drive and private needs, like a budget or a
   time they must leave. Other members see only a town.
