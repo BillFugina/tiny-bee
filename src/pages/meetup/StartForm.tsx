@@ -1,7 +1,7 @@
 import { useForm } from '@tanstack/react-form'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
-import { DRIVE_LIMIT, startFields } from '../../../shared/schemas'
+import { DRIVE_LIMIT, DRIVE_PRESETS, startFields } from '../../../shared/schemas'
 import { MapPinIcon, NavigationIcon } from '../../components/icons'
 import { formatMinutes } from '../../lib/format'
 import { useDebounced } from '../../lib/useDebounced'
@@ -142,6 +142,19 @@ export function StartForm(props: {
                 {Number.isFinite(field.state.value) ? formatMinutes(field.state.value) : '–'}
               </output>
             </div>
+            <div className="drive-presets" role="group" aria-label="Quick picks for longest drive">
+              {DRIVE_PRESETS.map((m) => (
+                <button
+                  key={m}
+                  type="button"
+                  aria-pressed={field.state.value === m}
+                  className={field.state.value === m ? 'pill-button pill-button--on' : 'pill-button'}
+                  onClick={() => field.handleChange(m)}
+                >
+                  {formatMinutes(m)}
+                </button>
+              ))}
+            </div>
             <input
               id="start-drive"
               type="range"
@@ -149,9 +162,14 @@ export function StartForm(props: {
               max={DRIVE_LIMIT.max}
               step={5}
               value={field.state.value}
+              aria-valuetext={Number.isFinite(field.state.value) ? formatMinutes(field.state.value) : undefined}
+              aria-describedby="start-drive-hint"
               onBlur={field.handleBlur}
               onChange={(e) => field.handleChange(e.target.valueAsNumber)}
             />
+            <span id="start-drive-hint" className="muted small">
+              Tap a length, or drag for anything up to {formatMinutes(DRIVE_LIMIT.max)}.
+            </span>
             <FieldErrors errors={field.state.meta.errors} />
           </div>
         )}
