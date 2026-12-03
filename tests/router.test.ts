@@ -324,13 +324,15 @@ describe.skipIf(!url)('meetups against Postgres', () => {
     ).rejects.toThrow()
   })
 
-  it('leaves an email-like organizer name out of the signed-out invite', async () => {
+  it('leaves an email-like organizer name out of the invite, signed out or in', async () => {
     const emailNamed = newUser('someone@example.com')
     await db.insert(user).values({ id: emailNamed.id, email: emailNamed.email, name: emailNamed.name })
     try {
       const { id: meetupId } = await as(emailNamed).meetups.create({ title: 'Quiz night' })
       const invite = await createCaller({ db, user: null, towns }).meetups.invitePreview({ meetupId })
       expect(invite).toEqual({ title: 'Quiz night', organizer: null })
+      const preview = await as(friend).meetups.preview({ meetupId })
+      expect(preview).toMatchObject({ title: 'Quiz night', organizer: null, isMember: false })
     } finally {
       await db.delete(user).where(eq(user.id, emailNamed.id))
     }
