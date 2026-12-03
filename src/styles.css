@@ -1670,6 +1670,11 @@ button.composer__send {
   justify-content: space-between;
   gap: 12px;
 }
+.drive-presets {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
 .pill-output {
   padding: 4px 12px;
   border-radius: 999px;

@@ -12,6 +12,8 @@ export const meetupIdInput = z.object({ meetupId: z.uuid() })
 
 /** How long a drive a member can set, in minutes. */
 export const DRIVE_LIMIT = { min: 15, max: 600 } as const
+/** One-tap longest-drive choices on the start form; the slider covers anything else. */
+export const DRIVE_PRESETS = [30, 45, 60, 90, 120] as const
 
 /** Steps of the meetup page that the planner can offer a button for. */
 export const PLAN_STEP_TARGETS = ['invite', 'towns'] as const
