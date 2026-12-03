@@ -14,6 +14,7 @@ import {
   type VenueKind,
 } from '../../../shared/schemas'
 import { CheckIcon, ClockIcon, MapPinIcon, PlusIcon, SearchIcon } from '../../components/icons'
+import { useIsSample } from '../../lib/sample'
 import { useTRPC } from '../../lib/trpc'
 import { pinLetter } from '../../lib/mapGroups'
 import { FieldErrors } from './FieldErrors'
@@ -49,6 +50,7 @@ export function VenueFinder(props: {
 }) {
   const { meetupId, averageWeight } = props
   const trpc = useTRPC()
+  const isSample = useIsSample()
   const [kind, setKind] = useState<VenueKind>('restaurant')
   const [shown, setShown] = useState<{ key: string; limit: number }>({ key: '', limit: VENUE_PAGE })
   // A new kind or ranking starts again from one page.
@@ -203,13 +205,17 @@ export function VenueFinder(props: {
       {planning && !holdsTowns ? (
         <AddOwnVenue meetupId={meetupId} towns={props.fairTowns} canLookUp={!!available.data?.search} />
       ) : null}
-      <p className="muted small">
-        Places from <a href="https://www.geoapify.com/">Geoapify</a> with{' '}
-        <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> data.
-        {available.data?.ratings
-          ? ' Descriptions, stars and prices from Google Maps.'
-          : " Ratings and prices aren't in this data."}
-      </p>
+      {isSample ? (
+        <p className="muted small">The places in this sample are made up.</p>
+      ) : (
+        <p className="muted small">
+          Places from <a href="https://www.geoapify.com/">Geoapify</a> with{' '}
+          <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> data.
+          {available.data?.ratings
+            ? ' Descriptions, stars and prices from Google Maps.'
+            : " Ratings and prices aren't in this data."}
+        </p>
+      )}
     </div>
   )
 }

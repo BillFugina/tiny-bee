@@ -2980,3 +2980,22 @@ button.close-chip:disabled {
     outline: 3px solid var(--accent);
   }
 }
+.sample-banner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 14px 24px;
+  margin-bottom: 28px;
+  border-color: var(--accent);
+}
+.sample-banner__text {
+  flex: 1 1 320px;
+  display: grid;
+  gap: 4px;
+}
+.sample-banner__text p {
+  margin: 0;
+}
+.sample-banner__start {
+  margin-left: auto;
+}

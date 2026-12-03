@@ -103,7 +103,7 @@ function SignedInMeetup({ meetupId }: { meetupId: string }) {
   return <MemberView meetupId={meetupId} />
 }
 
-function MemberView({ meetupId }: { meetupId: string }) {
+export function MemberView({ meetupId }: { meetupId: string }) {
   const trpc = useTRPC()
   const meetup = useQuery(trpc.meetups.get.queryOptions({ meetupId }))
   useLiveMeetup(meetupId)

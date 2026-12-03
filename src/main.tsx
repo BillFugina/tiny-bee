@@ -24,6 +24,8 @@ const router = createBrowserRouter([
       { path: '/consent', element: <ConsentPage /> },
       { path: '/agents', element: <AgentsPage /> },
       { path: '/m/:meetupId', element: <MeetupPage /> },
+      // The sample carries its own made-up data, so it loads only when opened.
+      { path: '/sample', lazy: async () => ({ Component: (await import('./pages/SamplePage')).SamplePage }) },
     ],
   },
 ])
