@@ -1739,22 +1739,14 @@ button.composer__send {
   background: var(--accent-soft);
   color: var(--accent-text);
 }
-.favor__scale {
-  display: flex;
-  justify-content: space-between;
-  gap: 12px;
-  color: var(--muted);
-  font-size: 0.78rem;
-  font-weight: 600;
+.favor__choices {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
 }
-.favor__scale strong {
-  color: var(--accent-text);
-  text-align: center;
-}
-.favor__scale--top {
-  color: var(--fg);
-  font-size: 0.85rem;
-  font-weight: 700;
+.favor__hint {
+  margin: 0;
 }
 .town-list {
   display: grid;
@@ -2539,6 +2531,32 @@ button.segmented__option {
 button.segmented__option:hover:not(:disabled) {
   background: var(--accent-soft);
   color: var(--fg);
+}
+/* Three larger choices that may wrap, built on native radios so arrow keys work. */
+.segmented--wide {
+  border-radius: var(--radius);
+}
+.segmented--wide .segmented__option {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 40px;
+  padding: 8px 10px;
+  border-radius: calc(var(--radius) - 3px);
+  font-size: 0.85rem;
+  line-height: 1.2;
+  text-align: center;
+  white-space: normal;
+  cursor: pointer;
+}
+.segmented--wide .segmented__option:hover:not(.segmented__option--on) {
+  background: var(--accent-soft);
+  color: var(--fg);
+}
+.segmented--wide .segmented__option:has(:focus-visible) {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
 }
 .segmented__option--on,
 button.segmented__option--on,

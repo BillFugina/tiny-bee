@@ -38,7 +38,7 @@ export function joinNames(names: readonly string[]) {
 
 /**
  * The venues the group votes on: real places in the fair towns the Favor
- * slider picks, and places members add. Everyone's private must-haves have
+ * choice picks, and places members add. Everyone's private must-haves have
  * already filtered what shows.
  */
 export function VenueFinder(props: {

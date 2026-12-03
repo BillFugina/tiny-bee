@@ -1,31 +1,21 @@
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
-import { useState, type ReactNode } from 'react'
+import { useId, useState, type ReactNode } from 'react'
+import { FAVOR_CHOICES, type FavorChoice } from '../../../shared/schemas'
 import { CompassIcon } from '../../components/icons'
 import { useTRPC } from '../../lib/trpc'
 import { VenueFinder } from './VenueFinder'
 
-const WEIGHTS = [0, 0.25, 0.5, 0.75, 1]
-const MIDDLE = [
-  'Balanced for fairness',
-  'Balanced for fairness',
-  'Perfectly balanced',
-  'Optimized for the group',
-  'Optimized for the group',
-]
-
-function middleLabel(step: number) {
-  return MIDDLE[step] ?? MIDDLE[0]!
-}
-
 /**
- * Where to meet: the Favor slider picks which fair towns to look in, and the
+ * Where to meet: the Favor choice picks which fair towns to look in, and the
  * venues found there are what the group votes on. `before` sits between the
  * Venues heading and the list, for filters that change the results.
  */
 export function FairAreas({ meetupId, aside, before }: { meetupId: string; aside?: ReactNode; before?: ReactNode }) {
   const trpc = useTRPC()
-  const [step, setStep] = useState(0)
-  const averageWeight = WEIGHTS[step]!
+  const favorId = useId()
+  const [favor, setFavor] = useState<FavorChoice>('equal')
+  const chosen = FAVOR_CHOICES.find((c) => c.key === favor) ?? FAVOR_CHOICES[0]
+  const averageWeight = chosen.weight
   const fair = useQuery(
     trpc.meetups.fairAreas.queryOptions({ meetupId, averageWeight }, { placeholderData: keepPreviousData }),
   )
@@ -88,25 +78,33 @@ export function FairAreas({ meetupId, aside, before }: { meetupId: string; aside
               <p className="muted small">Choose what fair means, and Tiny Bee looks for venues in those towns.</p>
             </div>
           </div>
-          <div className="favor__scale favor__scale--top" aria-hidden="true">
-            <span>Shortest longest drive</span>
-            <span>Least driving overall</span>
-          </div>
-          <input
-            type="range"
-            aria-labelledby="favor-title"
-            aria-valuetext={middleLabel(step)}
-            min={0}
-            max={WEIGHTS.length - 1}
-            step={1}
-            value={step}
-            onChange={(e) => setStep(e.target.valueAsNumber)}
-          />
-          <div className="favor__scale" aria-hidden="true">
-            <span>Equal journeys</span>
-            <strong>{middleLabel(step)}</strong>
-            <span>Fastest total</span>
-          </div>
+          <fieldset className="favor__choices">
+            <legend className="sr-only">Favor</legend>
+            <div className="segmented segmented--wide">
+              {FAVOR_CHOICES.map((c) => (
+                <label
+                  key={c.key}
+                  className={c.key === favor ? 'segmented__option segmented__option--on' : 'segmented__option'}
+                >
+                  <input
+                    type="radio"
+                    name={favorId}
+                    className="sr-only"
+                    value={c.key}
+                    checked={c.key === favor}
+                    aria-describedby={`${favorId}-${c.key}`}
+                    onChange={() => setFavor(c.key)}
+                  />
+                  {c.label}
+                </label>
+              ))}
+            </div>
+          </fieldset>
+          {FAVOR_CHOICES.map((c) => (
+            <p key={c.key} id={`${favorId}-${c.key}`} className="muted small favor__hint" hidden={c.key !== favor}>
+              {c.hint}
+            </p>
+          ))}
         </section>
       ) : null}
       <div className={aside ? 'fair__grid' : undefined}>
