@@ -699,19 +699,6 @@ ul.plain {
   letter-spacing: 0.1em;
   text-transform: uppercase;
 }
-.status-pill {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  padding: 6px 12px;
-  border-radius: 999px;
-  border: 1px solid var(--border);
-  background: var(--surface);
-  color: var(--muted);
-  font-family: var(--font-label);
-  font-size: 0.78rem;
-  font-weight: 600;
-}
 .status-pill__dot {
   display: inline-block;
   width: 7px;
@@ -719,9 +706,6 @@ ul.plain {
   border-radius: 50%;
   background: var(--ok);
   box-shadow: 0 0 0 4px var(--accent-soft);
-}
-.status-pill__dot--off {
-  background: var(--faint);
 }
 .section-head {
   display: flex;
@@ -1298,10 +1282,6 @@ button.button--light:hover:not(:disabled) {
   width: 100%;
   color: var(--faint);
   font-size: 0.88rem;
-}
-.home-status {
-  display: flex;
-  justify-content: center;
 }
 
 /* ---------- Meetup ---------- */

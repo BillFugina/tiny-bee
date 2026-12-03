@@ -19,10 +19,11 @@ function errorCode(error: unknown): string | undefined {
 /**
  * Says whether this deployment is configured, without revealing any values:
  * only whether the auth secret is set and whether the database answers with
- * the schema in place. Shown on the home page so a broken preview explains itself.
+ * the schema in place. Not shown in the app; problems go to the server logs.
  */
 export async function checkHealth(): Promise<Health> {
   const authSecret = (process.env.BETTER_AUTH_SECRET ?? '').length >= 32
+  if (!authSecret) console.error('[health] BETTER_AUTH_SECRET is missing or shorter than 32 characters')
   let database: DatabaseCheck = 'ok'
   if (!process.env.DATABASE_URL) {
     database = 'missing'
