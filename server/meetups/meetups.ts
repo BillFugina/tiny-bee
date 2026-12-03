@@ -54,7 +54,7 @@ export function listMyMeetups(db: Db, userId: string) {
     .orderBy(desc(meetup.createdAt))
 }
 
-/** What someone with the invite link sees before joining. */
+/** What someone signed in with the invite link sees before joining. An email-like organizer name is left out, as in {@link invitePreview}. */
 export async function previewMeetup(db: Db, meetupId: string, userId: string) {
   const [found] = await db
     .select({ id: meetup.id, title: meetup.title, organizer: user.name })
@@ -64,7 +64,7 @@ export async function previewMeetup(db: Db, meetupId: string, userId: string) {
   if (!found) throw new TRPCError({ code: 'NOT_FOUND', message: 'That meetup does not exist.' })
   const [members] = await db.select({ n: count() }).from(meetupMember).where(eq(meetupMember.meetupId, meetupId))
   const isMember = (await findMembership(db, meetupId, userId)) !== undefined
-  return { ...found, memberCount: members?.n ?? 0, isMember }
+  return { ...found, organizer: publicName(found.organizer), memberCount: members?.n ?? 0, isMember }
 }
 
 /**

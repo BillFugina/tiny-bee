@@ -134,7 +134,8 @@ function SignedInMeetup({ meetupId }: { meetupId: string }) {
       <section className="card narrow">
         <h1>{title}</h1>
         <p>
-          {organizer} invited you. {memberCount === 1 ? '1 person has' : `${memberCount} people have`} joined so far.
+          {organizer ? `${organizer} invited you.` : 'You were invited.'}{' '}
+          {memberCount === 1 ? '1 person has' : `${memberCount} people have`} joined so far.
         </p>
         <button type="button" disabled={join.isPending} onClick={() => join.mutate({ meetupId })}>
           {join.isPending ? 'Joining…' : 'Join this meetup'}
