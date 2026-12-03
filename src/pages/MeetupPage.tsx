@@ -14,6 +14,7 @@ import {
   type PlanStep,
 } from '../lib/meetupView'
 import { useTRPC } from '../lib/trpc'
+import { useWideLayout } from '../lib/useWideLayout'
 import { FairAreas } from './meetup/FairAreas'
 import { InvitePanel } from './meetup/InvitePanel'
 import { MeetupTime } from './meetup/MeetupTime'
@@ -22,6 +23,7 @@ import { Planner } from './meetup/Planner'
 import { ReadyToVote } from './meetup/ReadyToVote'
 import { Results } from './meetup/Results'
 import { Shortlist } from './meetup/Shortlist'
+import { ShortlistBar } from './meetup/ShortlistBar'
 import { VenueNeeds } from './meetup/VenueNeeds'
 import { StatusBand, type Stage } from './meetup/StatusBand'
 import { Vote } from './meetup/Vote'
@@ -147,6 +149,8 @@ function SignedInMeetup({ meetupId }: { meetupId: string }) {
   return <MemberView meetupId={meetupId} />
 }
 
+const SHORTLIST_SIDE_ID = 'shortlist-side'
+
 export function MemberView({ meetupId }: { meetupId: string }) {
   const trpc = useTRPC()
   const meetup = useQuery(trpc.meetups.get.queryOptions({ meetupId }))
@@ -154,6 +158,7 @@ export function MemberView({ meetupId }: { meetupId: string }) {
   useActiveMeetupTitle(meetup.data?.title ?? '')
   const [inviteOpen, setInviteOpen] = useState(false)
   const [params, setParams] = useSearchParams()
+  const wide = useWideLayout()
 
   const members = meetup.data?.members ?? []
   const phase = meetup.data?.phase
@@ -258,17 +263,20 @@ export function MemberView({ meetupId }: { meetupId: string }) {
               Shortlist a few, and one vote settles where you meet.
             </p>
           </div>
+          {/* On a phone the needs fold above the venues, and a bar pinned to the bottom leads to the shortlist below them. */}
           <FairAreas
             meetupId={meetupId}
+            before={wide ? undefined : <VenueNeeds meetupId={meetupId} folded />}
             aside={
-              <aside className="discovery__side" aria-label="Shortlist">
+              <aside id={SHORTLIST_SIDE_ID} tabIndex={-1} className="discovery__side" aria-label="Shortlist">
                 <Shortlist meetupId={meetupId} />
                 <ReadyToVote meetupId={meetupId} />
                 <MeetupTime meetupId={meetupId} />
-                <VenueNeeds meetupId={meetupId} />
+                {wide ? <VenueNeeds meetupId={meetupId} /> : null}
               </aside>
             }
           />
+          {wide ? null : <ShortlistBar meetupId={meetupId} targetId={SHORTLIST_SIDE_ID} />}
         </div>
       )
     }

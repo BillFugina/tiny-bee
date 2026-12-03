@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { VENUE_NEED_LABEL, VENUE_NEEDS, type NeedStrength, type VenueNeed } from '../../../shared/schemas'
-import { LockIcon } from '../../components/icons'
+import { ChevronDownIcon, LockIcon } from '../../components/icons'
 import { useTRPC } from '../../lib/trpc'
 import { useInvalidateMeetup } from './useInvalidateMeetup'
 
@@ -14,8 +14,12 @@ const CHOICES: { value: NeedStrength | 'none'; label: string }[] = [
  * This member's private venue needs. Must-haves quietly leave out places the
  * map says lack them, for the whole group's search; nice-to-haves move places
  * up. Nobody else ever sees whose need it is.
+ *
+ * Folded, it sits above the venues on a phone as a closed panel that says how
+ * many needs are set, so the filter is near the results it changes without
+ * pushing them down the page.
  */
-export function VenueNeeds({ meetupId }: { meetupId: string }) {
+export function VenueNeeds({ meetupId, folded = false }: { meetupId: string; folded?: boolean }) {
   const trpc = useTRPC()
   const queryClient = useQueryClient()
   const invalidate = useInvalidateMeetup()
@@ -38,19 +42,13 @@ export function VenueNeeds({ meetupId }: { meetupId: string }) {
     save.mutate({ meetupId, needs: [...next].map(([n, strength]) => ({ need: n, strength })) })
   }
 
-  return (
-    <section className="card venue-needs" aria-labelledby="venue-needs-title">
-      <header className="venue-needs__head">
-        <div>
-          <h3 id="venue-needs-title">Your venue needs</h3>
-          <p className="muted small">
-            Must-haves leave out places that lack them. Nice-to-haves move places up. Nobody else sees whose need it is.
-          </p>
-        </div>
-        <span className="venue-needs__lock" aria-hidden="true">
-          <LockIcon size={18} />
-        </span>
-      </header>
+  const intro = (
+    <p className="muted small">
+      Must-haves leave out places that lack them. Nice-to-haves move places up. Nobody else sees whose need it is.
+    </p>
+  )
+  const body = (
+    <>
       {mine.error ? <p className="error">{mine.error.message}</p> : null}
       <ul className="venue-needs__list">
         {VENUE_NEEDS.map((need) => {
@@ -81,6 +79,42 @@ export function VenueNeeds({ meetupId }: { meetupId: string }) {
       </ul>
       <p className="muted small">Map details are often missing, so a place with an unknown answer still shows.</p>
       {save.error ? <span className="error">{save.error.message}</span> : null}
+    </>
+  )
+
+  if (folded) {
+    return (
+      <details className="card venue-needs-fold">
+        <summary className="venue-needs-fold__summary">
+          <span className="venue-needs__lock" aria-hidden="true">
+            <LockIcon size={18} />
+          </span>
+          <span className="venue-needs-fold__title">
+            <strong>Your venue needs</strong>
+            {current.size ? <span className="count-pill">{current.size} set</span> : null}
+          </span>
+          <ChevronDownIcon size={18} className="venue-needs-fold__chevron" />
+        </summary>
+        <div className="venue-needs venue-needs-fold__body">
+          {intro}
+          {body}
+        </div>
+      </details>
+    )
+  }
+
+  return (
+    <section className="card venue-needs" aria-labelledby="venue-needs-title">
+      <header className="venue-needs__head">
+        <div>
+          <h3 id="venue-needs-title">Your venue needs</h3>
+          {intro}
+        </div>
+        <span className="venue-needs__lock" aria-hidden="true">
+          <LockIcon size={18} />
+        </span>
+      </header>
+      {body}
     </section>
   )
 }

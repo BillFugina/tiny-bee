@@ -19,9 +19,10 @@ function middleLabel(step: number) {
 
 /**
  * Where to meet: the Favor slider picks which fair towns to look in, and the
- * venues found there are what the group votes on.
+ * venues found there are what the group votes on. `before` sits between the
+ * Venues heading and the list, for filters that change the results.
  */
-export function FairAreas({ meetupId, aside }: { meetupId: string; aside?: ReactNode }) {
+export function FairAreas({ meetupId, aside, before }: { meetupId: string; aside?: ReactNode; before?: ReactNode }) {
   const trpc = useTRPC()
   const [step, setStep] = useState(0)
   const averageWeight = WEIGHTS[step]!
@@ -120,6 +121,7 @@ export function FairAreas({ meetupId, aside }: { meetupId: string; aside?: React
               </h3>
             </div>
           </div>
+          {before}
           {main}
         </section>
         {aside}
