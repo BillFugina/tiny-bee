@@ -3,6 +3,7 @@ import type { inferRouterOutputs } from '@trpc/server'
 import { useState } from 'react'
 import type { AppRouter } from '../../../server/routers/index.js'
 import { CrownIcon, MapPinIcon, TrophyIcon } from '../../components/icons'
+import { useIsSample } from '../../lib/sample'
 import { useTRPC } from '../../lib/trpc'
 import { WinnerMap } from './MeetupMaps'
 import { TownCard } from './TownCard'
@@ -112,17 +113,21 @@ type Venue = NonNullable<inferRouterOutputs<AppRouter>['shortlist']['list']['ite
 /** The winning venue with everyone's drive to it, its address and a map link. */
 function VenueWinner({ meetupId, itemId, venue }: { meetupId: string; itemId: string; venue: Venue }) {
   const trpc = useTRPC()
+  // The sample's places are made up, so a map link would point at nothing.
+  const isSample = useIsSample()
   const times = useQuery(trpc.venues.shortlistTimes.queryOptions({ meetupId }))
   const area = times.data?.items.find((i) => i.id === itemId)
   const map = `https://www.openstreetmap.org/?mlat=${venue.lat}&mlon=${venue.lng}#map=17/${venue.lat}/${venue.lng}`
   const details = (
     <div className="venue-details">
       {venue.address ? <p className="venue-details__address">{venue.address}</p> : null}
-      <p>
-        <a href={map} target="_blank" rel="noreferrer">
-          See it on the map
-        </a>
-      </p>
+      {isSample ? null : (
+        <p>
+          <a href={map} target="_blank" rel="noreferrer">
+            See it on the map
+          </a>
+        </p>
+      )}
     </div>
   )
   const subtitle = [venue.category, venue.town].filter(Boolean).join(' · ')

@@ -2985,8 +2985,12 @@ button.close-chip:disabled {
   flex-wrap: wrap;
   align-items: center;
   gap: 14px 24px;
-  margin-bottom: 28px;
   border-color: var(--accent);
+}
+/* The meetup's band normally tucks up under the site header; here it sits below the banner. */
+.sample-banner + .meetup > .status-band {
+  margin-top: 24px;
+  border-top: 1px solid var(--border);
 }
 .sample-banner__text {
   flex: 1 1 320px;
