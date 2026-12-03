@@ -50,6 +50,32 @@ export const setExactStartInput = meetupIdInput.extend({
 
 /** Most places a shortlist can hold, so a ballot stays quick to rank. */
 export const SHORTLIST_MAX = 8
+/**
+ * What "fair" means for the meetup page's Favor choice, as weights for the
+ * fairness engine: 0 ranks towns by the longest single drive, 1 by the
+ * group's average drive, and anything between blends the two.
+ */
+export const FAVOR_CHOICES = [
+  {
+    key: 'equal',
+    label: 'Equal drives',
+    hint: 'Keeps the longest drive as short as it can, so nobody drives much more than anyone else.',
+    weight: 0,
+  },
+  {
+    key: 'balanced',
+    label: 'Balanced',
+    hint: "Counts the longest drive and the group's average drive the same.",
+    weight: 0.5,
+  },
+  {
+    key: 'least',
+    label: 'Least total driving',
+    hint: "Keeps the group's total driving as low as it can, even if one person drives longer.",
+    weight: 1,
+  },
+] as const
+export type FavorChoice = (typeof FAVOR_CHOICES)[number]['key']
 /** Venues shown per page of a search, and looked up on Google at once. */
 export const VENUE_PAGE = 10
 /** Most venues one search shows, after pressing "Show more". */

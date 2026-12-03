@@ -20,8 +20,9 @@ works today and what's planned.
   saves their starting town, longest drive and private needs, like a budget or a
   time they must leave. Other members see only a town.
 - **Fair areas:** the towns with the shortest longest drive, with a Favor
-  slider that blends in the group's average drive. They decide where Tiny Bee
-  looks for venues; the group never votes on a town.
+  choice (Equal drives, Balanced, Least total driving) that blends in the
+  group's average drive. They decide where Tiny Bee looks for venues; the
+  group never votes on a town.
 - **Real driving times:** the finalists are scored on road times from
   Geoapify's route matrix, not straight-line distance. See
   [How drive times work](#how-drive-times-work).
@@ -154,7 +155,7 @@ In the app that provider is Geoapify's Route Matrix API (`server/routing/`,
 plain fetch, no SDK), driving without traffic. Only coordinates go out (towns,
 plus any member's optional exact start), never names. Trips already priced are kept in the `travel_time` table for 30
 days, keyed by rounded coordinates rather than by member, so page loads and
-slider moves only pay for trips nobody has asked about yet. A typical meetup
+Favor changes only pay for trips nobody has asked about yet. A typical meetup
 costs well under 200 of the free plan's 3,000 daily credits the first time and
 nothing after that.
 
@@ -221,7 +222,7 @@ first, picks finalists at least 1.5 km apart where the town allows, then scores
 them on everyone's drive time the same way as the towns. It shows 10 at a time,
 with each area getting an even share; "Show more places" adds 10 more, up to 40,
 without reshuffling the ones already shown. Each place is placed in its nearest town, and the winning venue settles the
-town. The Favor slider changes which towns are searched, and the page says where
+town. The Favor choice changes which towns are searched, and the page says where
 it looked. Each venue shows what the map lists: kind or cuisine, address,
 opening hours, website and features.
 

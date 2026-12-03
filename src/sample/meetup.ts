@@ -2,7 +2,7 @@
  * The sample meetup: four made-up people and made-up places, answered in the
  * browser so anyone can look around without an account. Nothing here touches
  * the server or a real member. Fairness and the vote run on the real domain
- * engine, so the Favor slider and the results behave as they do for real.
+ * engine, so the Favor choice and the results behave as they do for real.
  */
 import type { inferRouterInputs, inferRouterOutputs } from '@trpc/server'
 import {
@@ -15,7 +15,14 @@ import {
   type Traveler,
 } from '../../domain/index.js'
 import type { AppRouter } from '../../server/routers/index.js'
-import { SHORTLIST_MAX, VENUE_NEED_LABEL, VENUE_PAGE, type VenueKind, type VenueNeed } from '../../shared/schemas.js'
+import {
+  FAVOR_CHOICES,
+  SHORTLIST_MAX,
+  VENUE_NEED_LABEL,
+  VENUE_PAGE,
+  type VenueKind,
+  type VenueNeed,
+} from '../../shared/schemas.js'
 import { SAMPLE_TOWNS } from './towns.js'
 
 type Outputs = inferRouterOutputs<AppRouter>
@@ -160,8 +167,8 @@ const MADE_UP: Record<VenueKind, readonly Made[]> = {
 /** How many made-up places each searched town gets, per kind. */
 const PER_TOWN = 4
 
-/** The stops on the Favor slider, as the meetup page offers them. */
-const WEIGHTS = [0, 0.25, 0.5, 0.75, 1]
+/** The weights behind the Favor choices, as the meetup page offers them. */
+const WEIGHTS = FAVOR_CHOICES.map((c) => c.weight)
 
 type Spot = { id: string; name: string; lat: number; lng: number }
 
@@ -190,9 +197,9 @@ function timesTo(point: LatLng) {
 }
 
 /**
- * The made-up places of one kind in one town. Each town the slider can reach
- * gets its own run of names, so a place keeps its name whichever way the
- * slider leans and no name shows twice in one search.
+ * The made-up places of one kind in one town. Each town a Favor choice can
+ * reach gets its own run of names, so a place keeps its name whichever choice
+ * is picked and no name shows twice in one search.
  */
 async function venuesIn(where: Spot, kind: VenueKind): Promise<SampleVenue[]> {
   const pool = MADE_UP[kind]
@@ -272,7 +279,7 @@ async function searchedAreas(averageWeight: number) {
 
 let reachable: Promise<string[]> | undefined
 
-/** Every town a venue search can land in, in the order the slider first reaches them. */
+/** Every town a venue search can land in, in the order the Favor choices first reach them. */
 function reachableTowns(): Promise<string[]> {
   reachable ??= (async () => {
     const ids: string[] = []

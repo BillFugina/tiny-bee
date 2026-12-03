@@ -3,12 +3,12 @@ import { join } from 'node:path'
 import { createTRPCClient } from '@trpc/client'
 import { describe, expect, it } from 'vitest'
 import type { AppRouter } from '../server/routers/index.js'
-import { VENUE_KINDS } from '../shared/schemas.js'
+import { FAVOR_CHOICES, VENUE_KINDS } from '../shared/schemas.js'
 import { findHandler, sampleLink } from '../src/sample/link.js'
 import { SAMPLE_MEETUP_ID, SAMPLE_READ_ONLY, sampleHandlers, type SampleStage } from '../src/sample/meetup.js'
 
 const STAGES: SampleStage[] = ['planning', 'voting', 'decided']
-const WEIGHTS = [0, 0.25, 0.5, 0.75, 1]
+const WEIGHTS = FAVOR_CHOICES.map((c) => c.weight)
 const meetupId = SAMPLE_MEETUP_ID
 
 /** Reads the meetup page makes that the sample switches off, and why they never run. */
@@ -57,7 +57,7 @@ describe('sample meetup', () => {
     await expect(trpc.checkin.send.mutate({ meetupId, text: 'hi' })).rejects.toThrow(SAMPLE_READ_ONLY)
   })
 
-  it('finds fair towns, and the Favor slider changes their order', async () => {
+  it('finds fair towns, and the Favor choice changes their order', async () => {
     const trpc = client('planning')
     const tops = []
     for (const averageWeight of WEIGHTS) {
