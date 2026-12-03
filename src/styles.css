@@ -32,7 +32,8 @@
   --dark-button-bg: #1c1409;
   --dark-button-fg: #fff8e7;
   --dark-button-border: #1c1409;
-  --input-border: var(--border);
+  /* Field edges need 3:1 against the page and cards (WCAG 1.4.11): about 3.1:1 here. */
+  --input-border: var(--accent-hover);
 
   --radius-sm: 10px;
   --radius: 14px;
@@ -88,7 +89,7 @@
   --faint: #a8a29e;
   --border: rgb(252 211 77 / 20%);
   --border-strong: rgb(252 211 77 / 32%);
-  --input-border: #78350f;
+  --input-border: #b45309;
   --accent-text: #fcd34d;
   --accent-soft: rgb(245 158 11 / 15%);
   --accent-soft-ink: #fde68a;
@@ -119,7 +120,7 @@
     --faint: #a8a29e;
     --border: rgb(252 211 77 / 20%);
     --border-strong: rgb(252 211 77 / 32%);
-    --input-border: #78350f;
+    --input-border: #b45309;
     --accent-text: #fcd34d;
     --accent-soft: rgb(245 158 11 / 15%);
     --accent-soft-ink: #fde68a;
