@@ -1,5 +1,5 @@
 import { useMutation, useQuery } from '@tanstack/react-query'
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { VOTING_MAX_DAYS } from '../../../shared/schemas'
 import { CalendarIcon, ClockIcon } from '../../components/icons'
 import { CLOSE_HOURS, chosenDeadline, dayKey, dayOptions, hourLabel, isOpen } from '../../lib/closeVoting'
@@ -39,6 +39,11 @@ function OpenVoting({ meetupId }: { meetupId: string }) {
   const [hour, setHour] = useState<number | null>(null)
   const [otherDay, setOtherDay] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  // Opening voting locks the shortlist for everyone, so the first press only asks.
+  const [confirming, setConfirming] = useState(false)
+  const openButton = useRef<HTMLButtonElement>(null)
+  const confirmButton = useRef<HTMLButtonElement>(null)
+  const askedOnce = useRef(false)
   const now = new Date()
   const days = dayOptions(now, 6)
   const deadline = chosenDeadline({ day, hour }, now, VOTING_MAX_DAYS)
@@ -51,20 +56,39 @@ function OpenVoting({ meetupId }: { meetupId: string }) {
     // A time that's already past on the new day falls back to that day's default.
     if (key && hour !== null && !isOpen(key, hour, now, VOTING_MAX_DAYS)) setHour(null)
   }
-  const submit = () => {
+  const submit = (fromConfirm: boolean) => {
     if ((day || hour !== null) && (!deadline || deadline.getTime() <= new Date().getTime())) {
       setError('Pick a time in the future')
+      setConfirming(false)
       return
     }
+    if (!confirming) {
+      setConfirming(true)
+      return
+    }
+    // Enter in the date field also submits the form; only the confirm button opens voting.
+    if (!fromConfirm) return
     open.mutate({ meetupId, deadline })
   }
+
+  // Keep focus where the eye is: on the confirm button when it appears, and back on
+  // Open voting when the organizer steps back.
+  useEffect(() => {
+    if (confirming) {
+      askedOnce.current = true
+      confirmButton.current?.focus()
+    } else if (askedOnce.current) {
+      openButton.current?.focus()
+    }
+  }, [confirming])
 
   return (
     <form
       className="ready-box__form"
       onSubmit={(e) => {
         e.preventDefault()
-        submit()
+        const submitter = (e.nativeEvent as SubmitEvent).submitter
+        submit(submitter !== null && submitter === confirmButton.current)
       }}
     >
       <p>Once voting opens, the shortlist can't change.</p>
@@ -147,9 +171,29 @@ function OpenVoting({ meetupId }: { meetupId: string }) {
         </p>
       </fieldset>
       {error ? <span className="error">{error}</span> : null}
-      <button type="submit" className="button button--light" disabled={open.isPending}>
-        {open.isPending ? 'Opening…' : 'Open voting'}
-      </button>
+      {confirming ? (
+        <div className="ready-box__confirm" role="group" aria-labelledby="open-confirm-text">
+          <p id="open-confirm-text">
+            <strong>Open voting?</strong> The shortlist can't change after this.{' '}
+            {deadline ? `Voting closes ${summary.format(deadline)}.` : 'Voting closes when everyone has voted.'}
+          </p>
+          <button ref={confirmButton} type="submit" className="button button--light" disabled={open.isPending}>
+            {open.isPending ? 'Opening…' : 'Yes, open voting'}
+          </button>
+          <button
+            type="button"
+            className="link ready-box__back"
+            disabled={open.isPending}
+            onClick={() => setConfirming(false)}
+          >
+            Not yet
+          </button>
+        </div>
+      ) : (
+        <button ref={openButton} type="submit" className="button button--light">
+          Open voting
+        </button>
+      )}
       {open.error ? <span className="error">{open.error.message}</span> : null}
     </form>
   )
