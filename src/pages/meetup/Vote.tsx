@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useEffect, useRef, useState } from 'react'
 import { ArrowDownIcon, ArrowUpIcon, GripVerticalIcon, InfoIcon, MapPinIcon, VoteIcon } from '../../components/icons'
+import { startingRanking } from '../../lib/ballotOrder'
 import { readBallotToken, saveBallotToken } from '../../lib/ballotToken'
 import { useTRPC } from '../../lib/trpc'
 import { useSlideRows } from '../../lib/useSlideRows'
@@ -89,6 +90,7 @@ function Ballot(props: { meetupId: string; userId: string; candidates: Candidate
 
 function BallotForm(props: {
   meetupId: string
+  userId: string
   candidates: Candidate[]
   token: string | null
   initial: string[]
@@ -97,14 +99,17 @@ function BallotForm(props: {
   const trpc = useTRPC()
   const invalidate = useInvalidateMeetup()
   // Every place is on the ballot: what was cast comes first, in its order, and
-  // anything it left out (a ballot from before every place had to be ranked)
-  // follows in shortlist order.
-  const [start] = useState(() => {
-    const valid = new Set(props.candidates.map((c) => c.id))
-    const kept = props.initial.filter((id) => valid.has(id))
-    const rest = props.candidates.map((c) => c.id).filter((id) => !kept.includes(id))
-    return { ranking: [...kept, ...rest], complete: rest.length === 0 }
-  })
+  // anything it left out (a new ballot, or one from before every place had to
+  // be ranked) follows in this member's own shuffled order, so casting it as
+  // is doesn't favor whatever was added to the shortlist first.
+  const [start] = useState(() =>
+    startingRanking(
+      props.candidates.map((c) => c.id),
+      props.initial,
+      props.meetupId,
+      props.userId,
+    ),
+  )
   const [ranking, setRanking] = useState(start.ranking)
   const [saved, setSaved] = useState(props.token !== null && start.complete)
   const cast = useMutation(
@@ -154,7 +159,11 @@ function BallotForm(props: {
       <div className="ballot__head">
         <div>
           <h3>Your ranking</h3>
-          <p className="muted small">Top choice gets the most weight.</p>
+          <p className="muted small">
+            {props.initial.length > 0
+              ? 'Top choice gets the most weight.'
+              : 'Places start in a random order. Top choice gets the most weight.'}
+          </p>
         </div>
         <span className="pill">
           <GripVerticalIcon size={14} />
