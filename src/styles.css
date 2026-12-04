@@ -2398,6 +2398,11 @@ button.chip {
 .auth > .card button[type='submit'] {
   justify-self: stretch;
 }
+/* The message slots stay in the page so screen readers announce them, but take no room while empty. */
+.auth > .card > [role='alert']:empty,
+.auth > .card > [role='status']:empty {
+  position: absolute;
+}
 
 /* ---------- Wider screens ---------- */
 
