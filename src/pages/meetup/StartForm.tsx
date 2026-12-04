@@ -1,6 +1,6 @@
 import { useForm } from '@tanstack/react-form'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { DRIVE_LIMIT, DRIVE_PRESETS, startFields } from '../../../shared/schemas'
 import { MapPinIcon, NavigationIcon } from '../../components/icons'
 import { formatMinutes } from '../../lib/format'
@@ -8,7 +8,11 @@ import { useDebounced } from '../../lib/useDebounced'
 import { useTRPC } from '../../lib/trpc'
 import { FieldErrors } from './FieldErrors'
 
-/** Where the member starts and the longest drive they'd make. */
+/**
+ * Where the member starts and the longest drive they'd make. The planner chat
+ * asks the same thing, so while the chat is on and nothing is saved yet the
+ * form waits behind "Prefer a form?" instead of offering a second way at once.
+ */
 export function StartForm(props: {
   meetupId: string
   start: { townId: number; label: string } | null
@@ -19,6 +23,10 @@ export function StartForm(props: {
   const [townText, setTownText] = useState(props.start?.label ?? '')
   const [showSuggestions, setShowSuggestions] = useState(false)
   const [editing, setEditing] = useState(false)
+  const townInput = useRef<HTMLInputElement>(null)
+  // Same query as the chat above, so this shares its cache rather than fetching twice.
+  const checkin = useQuery(trpc.checkin.history.queryOptions({ meetupId: props.meetupId }))
+  const chatOn = checkin.data?.enabled === true
   const query = useDebounced(townText.trim(), 250)
   const suggestions = useQuery(
     trpc.places.search.queryOptions({ q: query }, { enabled: showSuggestions && query.length >= 2 }),
@@ -41,6 +49,11 @@ export function StartForm(props: {
       setEditing(false)
     },
   })
+
+  // Opening the form from "Prefer a form?" or "Change" puts the cursor in the town box.
+  useEffect(() => {
+    if (editing) townInput.current?.focus()
+  }, [editing])
 
   // Back to what's saved, which the planner chat may have changed since this form mounted.
   const restore = () => {
@@ -72,6 +85,27 @@ export function StartForm(props: {
     )
   }
 
+  // The chat renders nothing until it loads; wait with it so the form doesn't flash open and fold.
+  if (checkin.isPending && !editing) return null
+
+  if (chatOn && !props.start && !editing) {
+    return (
+      <p className="start-fold small">
+        <button
+          type="button"
+          className="link"
+          onClick={() => {
+            restore()
+            setEditing(true)
+          }}
+        >
+          Prefer a form?
+        </button>{' '}
+        <span className="muted">Set your start and longest drive here instead.</span>
+      </p>
+    )
+  }
+
   return (
     <form
       className="start-form"
@@ -85,11 +119,12 @@ export function StartForm(props: {
         {(field) => (
           <div className="autocomplete">
             <label className="field-label" htmlFor="start-town">
-              {props.start ? 'Your starting point' : 'Or set your starting point here'}
+              Your starting point
             </label>
             <div className="search-field">
               <MapPinIcon size={18} />
               <input
+                ref={townInput}
                 id="start-town"
                 value={townText}
                 autoComplete="off"

@@ -2763,6 +2763,7 @@ button.segmented__option--on:hover:not(:disabled) {
   align-items: center;
   gap: 14px;
 }
+.start-fold,
 .exact-address__offer {
   margin: -4px 0 0;
 }
