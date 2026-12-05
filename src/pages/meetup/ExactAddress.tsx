@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
 import { ADDRESS_QUERY_MIN } from '../../../shared/schemas'
 import { CarIcon, MapPinIcon, NavigationIcon } from '../../components/icons'
+import { useCombobox } from '../../lib/useCombobox'
 import { useDebounced } from '../../lib/useDebounced'
 import { useTRPC } from '../../lib/trpc'
 
@@ -39,6 +40,23 @@ export function ExactAddress({ meetupId }: { meetupId: string }) {
     }),
   )
   const clear = useMutation(trpc.meetups.clearMyExactStart.mutationOptions({ onSuccess: refresh }))
+  const typedEnough = query.length >= ADDRESS_QUERY_MIN
+  // Suggestions for older text stay hidden until the debounce catches up, so a click can't save a stale address.
+  const current = showSuggestions && typedEnough && text.trim() === query
+  const combobox = useCombobox({
+    options: suggestions.data ?? [],
+    open: open && current,
+    optionKey: (s) => s.id,
+    query,
+    onOpen: () => setShowSuggestions(true),
+    onClose: () => setShowSuggestions(false),
+    onPick: (s) => {
+      // Only a picked suggestion counts; typed text alone is never saved.
+      setText(s.label)
+      setShowSuggestions(false)
+      save.mutate({ meetupId, lat: s.lat, lng: s.lng })
+    },
+  })
 
   if (!meetup.data?.addressSearch) return null
 
@@ -70,9 +88,6 @@ export function ExactAddress({ meetupId }: { meetupId: string }) {
     )
   }
 
-  const typedEnough = query.length >= ADDRESS_QUERY_MIN
-  // Suggestions for older text stay hidden until the debounce catches up, so a click can't save a stale address.
-  const current = showSuggestions && typedEnough && text.trim() === query
   return (
     <div className="start-form exact-address">
       <div className="autocomplete">
@@ -87,6 +102,7 @@ export function ExactAddress({ meetupId }: { meetupId: string }) {
             autoComplete="street-address"
             placeholder="Start typing your street address"
             disabled={save.isPending}
+            {...combobox.inputProps}
             onChange={(e) => {
               setText(e.target.value)
               setShowSuggestions(true)
@@ -95,24 +111,13 @@ export function ExactAddress({ meetupId }: { meetupId: string }) {
           />
         </div>
         {current && suggestions.data?.length ? (
-          <ul className="suggestions" role="listbox" aria-label="Matching addresses">
-            {suggestions.data.map((s) => (
-              <li key={s.id}>
-                <button
-                  type="button"
-                  onMouseDown={(e) => e.preventDefault()}
-                  onClick={() => {
-                    // Only a picked suggestion counts; typed text alone is never saved.
-                    setText(s.label)
-                    setShowSuggestions(false)
-                    save.mutate({ meetupId, lat: s.lat, lng: s.lng })
-                  }}
-                >
-                  <span className="suggestions__icon" aria-hidden="true">
-                    <NavigationIcon size={15} />
-                  </span>
-                  {s.label}
-                </button>
+          <ul className="suggestions" aria-label="Matching addresses" {...combobox.listProps}>
+            {suggestions.data.map((s, i) => (
+              <li key={s.id} {...combobox.optionProps(i)}>
+                <span className="suggestions__icon" aria-hidden="true">
+                  <NavigationIcon size={15} />
+                </span>
+                {s.label}
               </li>
             ))}
           </ul>

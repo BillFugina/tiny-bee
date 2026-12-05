@@ -1,9 +1,10 @@
 import { useForm } from '@tanstack/react-form'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, type RefObject } from 'react'
 import { DRIVE_LIMIT, DRIVE_PRESETS, startFields } from '../../../shared/schemas'
 import { MapPinIcon, NavigationIcon } from '../../components/icons'
 import { formatMinutes } from '../../lib/format'
+import { useCombobox } from '../../lib/useCombobox'
 import { useDebounced } from '../../lib/useDebounced'
 import { useTRPC } from '../../lib/trpc'
 import { FieldErrors } from './FieldErrors'
@@ -117,53 +118,27 @@ export function StartForm(props: {
     >
       <form.Field name="townId">
         {(field) => (
-          <div className="autocomplete">
-            <label className="field-label" htmlFor="start-town">
-              Your starting point
-            </label>
-            <div className="search-field">
-              <MapPinIcon size={18} />
-              <input
-                ref={townInput}
-                id="start-town"
-                value={townText}
-                autoComplete="off"
-                placeholder="Start typing a town"
-                onChange={(e) => {
-                  setTownText(e.target.value)
-                  setShowSuggestions(true)
-                  field.handleChange(0)
-                }}
-                onBlur={() => setTimeout(() => setShowSuggestions(false), 150)}
-              />
-            </div>
-            {showSuggestions && suggestions.data?.length ? (
-              <ul className="suggestions" role="listbox" aria-label="Matching towns">
-                {suggestions.data.map((town) => (
-                  <li key={town.id}>
-                    <button
-                      type="button"
-                      onMouseDown={(e) => e.preventDefault()}
-                      onClick={() => {
-                        field.handleChange(town.id)
-                        setTownText(town.label)
-                        setShowSuggestions(false)
-                      }}
-                    >
-                      <span className="suggestions__icon" aria-hidden="true">
-                        <NavigationIcon size={15} />
-                      </span>
-                      {town.label}
-                    </button>
-                  </li>
-                ))}
-              </ul>
-            ) : null}
-            {showSuggestions && query.length >= 2 && suggestions.data?.length === 0 ? (
-              <span className="muted small">No towns match. Try the nearest larger town.</span>
-            ) : null}
-            <FieldErrors errors={field.state.meta.errors} />
-          </div>
+          <TownField
+            inputRef={townInput}
+            text={townText}
+            towns={suggestions.data ?? []}
+            query={query}
+            open={showSuggestions && query.length >= 2}
+            noMatch={showSuggestions && query.length >= 2 && suggestions.data?.length === 0}
+            errors={field.state.meta.errors}
+            onType={(text) => {
+              setTownText(text)
+              setShowSuggestions(true)
+              field.handleChange(0)
+            }}
+            onOpen={() => setShowSuggestions(true)}
+            onClose={() => setShowSuggestions(false)}
+            onPick={(town) => {
+              field.handleChange(town.id)
+              setTownText(town.label)
+              setShowSuggestions(false)
+            }}
+          />
         )}
       </form.Field>
       <form.Field name="maxMinutes">
@@ -232,5 +207,78 @@ export function StartForm(props: {
         {save.error ? <span className="error">{save.error.message}</span> : null}
       </div>
     </form>
+  )
+}
+
+type Town = { id: number; label: string }
+
+/** The town box and its suggestions, an ARIA combobox: arrow keys move, Enter picks, Escape closes. */
+function TownField({
+  inputRef,
+  text,
+  towns,
+  query,
+  open,
+  noMatch,
+  errors,
+  onType,
+  onOpen,
+  onClose,
+  onPick,
+}: {
+  inputRef: RefObject<HTMLInputElement | null>
+  text: string
+  towns: readonly Town[]
+  query: string
+  open: boolean
+  noMatch: boolean
+  errors: unknown[]
+  onType: (text: string) => void
+  onOpen: () => void
+  onClose: () => void
+  onPick: (town: Town) => void
+}) {
+  const combobox = useCombobox({
+    options: towns,
+    open,
+    optionKey: (town) => town.id,
+    query,
+    onOpen,
+    onClose,
+    onPick,
+  })
+  return (
+    <div className="autocomplete">
+      <label className="field-label" htmlFor="start-town">
+        Your starting point
+      </label>
+      <div className="search-field">
+        <MapPinIcon size={18} />
+        <input
+          ref={inputRef}
+          id="start-town"
+          value={text}
+          autoComplete="off"
+          placeholder="Start typing a town"
+          {...combobox.inputProps}
+          onChange={(e) => onType(e.target.value)}
+          onBlur={() => setTimeout(onClose, 150)}
+        />
+      </div>
+      {open && towns.length ? (
+        <ul className="suggestions" aria-label="Matching towns" {...combobox.listProps}>
+          {towns.map((town, i) => (
+            <li key={town.id} {...combobox.optionProps(i)}>
+              <span className="suggestions__icon" aria-hidden="true">
+                <NavigationIcon size={15} />
+              </span>
+              {town.label}
+            </li>
+          ))}
+        </ul>
+      ) : null}
+      {noMatch ? <span className="muted small">No towns match. Try the nearest larger town.</span> : null}
+      <FieldErrors errors={errors} />
+    </div>
   )
 }

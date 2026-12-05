@@ -1635,18 +1635,19 @@ button.composer__send {
   display: grid;
   box-shadow: var(--shadow);
 }
-.suggestions button {
-  width: 100%;
-  justify-content: flex-start;
+.suggestions [role='option'] {
+  display: flex;
+  align-items: center;
   gap: 12px;
-  background: none;
-  color: var(--fg);
-  font-weight: 500;
-  text-align: left;
   padding: 8px 10px;
+  border-radius: var(--radius-button);
+  color: var(--fg);
+  font-size: 0.92rem;
+  font-weight: 500;
+  cursor: pointer;
 }
-.suggestions button:hover:not(:disabled),
-.suggestions button:focus {
+.suggestions [role='option']:hover,
+.suggestions [role='option'][aria-selected='true'] {
   background: var(--accent-soft);
   color: var(--fg);
 }
