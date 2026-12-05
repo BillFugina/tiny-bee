@@ -122,6 +122,7 @@ export function StartForm(props: {
             inputRef={townInput}
             text={townText}
             towns={suggestions.data ?? []}
+            query={query}
             open={showSuggestions && query.length >= 2}
             noMatch={showSuggestions && query.length >= 2 && suggestions.data?.length === 0}
             errors={field.state.meta.errors}
@@ -216,6 +217,7 @@ function TownField({
   inputRef,
   text,
   towns,
+  query,
   open,
   noMatch,
   errors,
@@ -227,6 +229,7 @@ function TownField({
   inputRef: RefObject<HTMLInputElement | null>
   text: string
   towns: readonly Town[]
+  query: string
   open: boolean
   noMatch: boolean
   errors: unknown[]
@@ -239,6 +242,7 @@ function TownField({
     options: towns,
     open,
     optionKey: (town) => town.id,
+    query,
     onOpen,
     onClose,
     onPick,

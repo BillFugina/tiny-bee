@@ -13,15 +13,17 @@ export function useCombobox<T>(props: {
   /** Whether the caller is showing the list right now. */
   open: boolean
   optionKey: (option: T) => string | number
+  /** The text the suggestions were found for. A new search clears the highlight even if its keys repeat. */
+  query: string
   onOpen: () => void
   onClose: () => void
   onPick: (option: T) => void
 }) {
-  const { options, open, optionKey, onOpen, onClose, onPick } = props
+  const { options, open, optionKey, query, onOpen, onClose, onPick } = props
   const listId = useId()
   const optionId = (index: number) => `${listId}-option-${index}`
-  // The highlight belongs to one set of suggestions; new ones start with nothing highlighted.
-  const signature = options.map(optionKey).join('\u0000')
+  // The highlight belongs to one search's suggestions; a new search starts with nothing highlighted.
+  const signature = [query, ...options.map(optionKey)].join('\u0000')
   const [highlight, setHighlight] = useState({ signature, index: -1 })
   const expanded = open && options.length > 0
   const active = expanded && highlight.signature === signature ? highlight.index : -1

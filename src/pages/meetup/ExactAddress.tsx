@@ -47,6 +47,7 @@ export function ExactAddress({ meetupId }: { meetupId: string }) {
     options: suggestions.data ?? [],
     open: open && current,
     optionKey: (s) => s.id,
+    query,
     onOpen: () => setShowSuggestions(true),
     onClose: () => setShowSuggestions(false),
     onPick: (s) => {
