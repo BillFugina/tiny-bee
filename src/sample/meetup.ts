@@ -35,8 +35,8 @@ export type SampleStage = 'planning' | 'voting' | 'decided'
 export const SAMPLE_MEETUP_ID = '00000000-0000-4000-8000-00000000b0b0'
 export const SAMPLE_TITLE = 'Saturday lunch (sample)'
 
-/** Every write in the sample fails with this, so a visitor knows why. */
-export const SAMPLE_READ_ONLY = 'This is a sample meetup, so nothing here saves. Start your own to try it for real.'
+/** The few writes the sample can't act out fail with this, so a visitor knows why. */
+export const SAMPLE_READ_ONLY = "That part isn't in the sample. Start your own meetup to try it for real."
 
 const ME = 'sample-maya'
 
@@ -66,7 +66,9 @@ const MY_NEEDS: { need: VenueNeed; strength: 'must' | 'nice' }[] = [
   { need: 'vegetarian', strength: 'must' },
   { need: 'outdoor_seating', strength: 'nice' },
 ]
-const MY_MUST: VenueNeed[] = ['vegetarian']
+const mustOf = (needs: readonly { need: VenueNeed; strength: 'must' | 'nice' }[]) =>
+  needs.filter((n) => n.strength === 'must').map((n) => n.need)
+const MY_MUST: VenueNeed[] = mustOf(MY_NEEDS)
 /** Every need someone in the group must have, with no hint of who. */
 const GROUP_MUST: VenueNeed[] = ['vegetarian', 'wheelchair']
 
@@ -201,7 +203,7 @@ function timesTo(point: LatLng) {
  * reach gets its own run of names, so a place keeps its name whichever choice
  * is picked and no name shows twice in one search.
  */
-async function venuesIn(where: Spot, kind: VenueKind): Promise<SampleVenue[]> {
+async function venuesIn(where: Spot, kind: VenueKind, myMust: readonly VenueNeed[] = MY_MUST): Promise<SampleVenue[]> {
   const pool = MADE_UP[kind]
   const towns = await reachableTowns()
   const rank = towns.indexOf(where.id)
@@ -227,7 +229,7 @@ async function venuesIn(where: Spot, kind: VenueKind): Promise<SampleVenue[]> {
       town: where.name,
       ...timesTo({ lat, lng }),
       suitsEveryone: fitOf(needs, GROUP_MUST) === 'yes',
-      fitsMe: fitOf(needs, MY_MUST),
+      fitsMe: fitOf(needs, myMust),
       onShortlist: false,
     }
   })
@@ -292,7 +294,7 @@ function reachableTowns(): Promise<string[]> {
 }
 
 /** The shortlist: the top places the group picked, from the fairest towns at an even split. */
-async function shortlistVenues(): Promise<SampleVenue[]> {
+async function shortlistVenues(myMust: readonly VenueNeed[] = MY_MUST): Promise<SampleVenue[]> {
   const { towns } = await searchedAreas(0)
   const picks: [number, VenueKind][] = [
     [0, 'restaurant'],
@@ -300,7 +302,7 @@ async function shortlistVenues(): Promise<SampleVenue[]> {
     [2, 'activity'],
   ]
   const found = await Promise.all(
-    picks.map(async ([i, kind]) => (towns[i] ? (await venuesIn(towns[i], kind))[0] : undefined)),
+    picks.map(async ([i, kind]) => (towns[i] ? (await venuesIn(towns[i], kind, myMust))[0] : undefined)),
   )
   return found.filter((v) => v !== undefined)
 }
@@ -345,14 +347,66 @@ type Handlers = {
   }
 }
 
-/** The answers to every read the meetup page makes, for one stage of the sample. */
-export function sampleHandlers(stage: SampleStage, now = new Date()): Handlers {
-  const phase = stage
-  const when = { startsAt: nextSaturdayLunch(now), timeZone: 'America/New_York', durationMinutes: 120 }
-  const deadline = new Date(now.getTime() + 2 * 24 * 60 * 60_000)
+type ShortlistItem = Outputs['shortlist']['list']['items'][number]
+type Message = Outputs['checkin']['history']['messages'][number]
+type MyNeeds = Outputs['venues']['myNeeds']['needs']
+type When = { startsAt: Date; timeZone: string; durationMinutes: number }
 
-  const shortlistItems = async () =>
-    (await shortlistVenues()).map((v, i) => ({
+/**
+ * What the visitor has done in the sample, kept in the page only. It lasts
+ * while they move between stages, so a place they shortlist is on the ballot,
+ * and it's gone when they leave or reload. Nothing here reaches the server.
+ */
+export interface SampleState {
+  /** Places the visitor put on the shortlist, in the order they added them. */
+  added: ShortlistItem[]
+  /** Shortlist places the visitor took off, by id. */
+  removed: Set<string>
+  /** The visitor's own messages to the planner and its replies. */
+  chat: Message[]
+  /** Maya's ballot: what the visitor cast, "none" if voting closed without it, or null for the sample's own. */
+  ballot: string[] | 'none' | null
+  /** The voting deadline the visitor picked; undefined keeps the sample's own. */
+  deadline?: Date | null
+  /** Maya's venue needs, once the visitor changes them. */
+  needs: MyNeeds | null
+  /** The meetup time, once the visitor sets one. */
+  when: When | null
+}
+
+export function newSampleState(): SampleState {
+  return { added: [], removed: new Set(), chat: [], ballot: null, needs: null, when: null }
+}
+
+/** The planner's answers in the sample. It can't really plan, so it says what it would do. */
+const SAMPLE_REPLIES = [
+  "This is only a sample, so I can't change Maya's plans. In your own meetup I'd take that in as we talk: your start, how far you'll drive, and anything a place has to have. Everyone's starts are in here, so the venues are ready to look at.",
+  "Still a sample, so nothing changes here. Start your own meetup and I'll plan it with you for real. Meanwhile, the venues for this group are ready.",
+] as const
+
+/** Ids for places the visitor adds, in the same shape as the server's. */
+const addedId = (n: number) => `00000000-0000-4000-8000-${String(1_000_000_000_000 + n).slice(1)}`
+
+/** A random 32-character ballot token, shaped like the server's. */
+function sampleToken(): string {
+  const chars = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789_-'
+  return Array.from({ length: 32 }, () => chars[Math.floor(Math.random() * chars.length)]).join('')
+}
+
+/** The answers to every read the meetup page makes, for one stage of the sample. */
+export function sampleHandlers(stage: SampleStage, now = new Date(), state: SampleState = newSampleState()): Handlers {
+  const phase = stage
+  const defaultWhen: When = {
+    startsAt: nextSaturdayLunch(now),
+    timeZone: 'America/New_York',
+    durationMinutes: 120,
+  }
+  const defaultDeadline = new Date(now.getTime() + 2 * 24 * 60 * 60_000)
+  const myNeeds = () => state.needs ?? MY_NEEDS
+  const myMust = () => mustOf(myNeeds())
+
+  const baseItems = async () =>
+    (await shortlistVenues(myMust())).map((v, i) => ({
       id: shortlistId(i),
       kind: 'venue' as const,
       townId: Number(town(v.town).id),
@@ -374,15 +428,29 @@ export function sampleHandlers(stage: SampleStage, now = new Date()): Handlers {
       },
     }))
 
+  /** The shortlist as it stands: the group's picks and the visitor's, less what the visitor took off. */
+  const shortlistItems = async (): Promise<ShortlistItem[]> =>
+    [...(await baseItems()), ...state.added]
+      .filter((item) => !state.removed.has(item.id))
+      // Maya organizes, so while planning she can take any place off, as for real.
+      .map((item) => ({ ...item, canRemove: phase === 'planning' }))
+
+  /** Everyone's ballots. The others rank the visitor's places last; Maya's is the visitor's own. */
+  const ballots = async (): Promise<string[][]> => {
+    const ids = (await baseItems()).map((i) => i.id)
+    const extra = state.added.map((i) => i.id)
+    const sampleBallot = (who: string) => [...BALLOTS[who]!.map((r) => ids[r]!), ...extra]
+    const others = PEOPLE.filter((p) => p.userId !== ME).map((p) => sampleBallot(p.userId))
+    if (state.ballot === 'none') return others
+    return [...others, state.ballot ?? sampleBallot(ME)]
+  }
+
   const result = async () => {
     const items = await shortlistItems()
     const ids = items.map((i) => i.id)
     const label = new Map(items.map((i) => [i.id, i.label]))
     const name = (id: string | null) => (id === null ? null : (label.get(id) ?? id))
-    const outcome = instantRunoff(
-      ids,
-      Object.values(BALLOTS).map((ranks) => ranks.map((r) => ids[r]!)),
-    )
+    const outcome = instantRunoff(ids, await ballots())
     return {
       winner: outcome.winner === null ? null : { id: outcome.winner, label: name(outcome.winner)! },
       rounds: outcome.rounds.map((round) => ({
@@ -440,7 +508,7 @@ export function sampleHandlers(stage: SampleStage, now = new Date()): Handlers {
           .map((p) => ({ id: Number(p.id), label: p.name }))
       },
     },
-    checkin: { history: () => ({ enabled: true, messages: MESSAGES }) },
+    checkin: { history: () => ({ enabled: true, messages: [...MESSAGES, ...state.chat] }) },
     profile: { forMeetup: () => ({ saved: null, matchesSaved: false, canSave: false }) },
     calendar: { mine: () => null },
     invites: { available: () => ({ available: false }), list: () => [] },
@@ -451,17 +519,17 @@ export function sampleHandlers(stage: SampleStage, now = new Date()): Handlers {
     },
     venues: {
       available: () => ({ search: true, ratings: false }),
-      myNeeds: () => ({ needs: MY_NEEDS }),
+      myNeeds: () => ({ needs: myNeeds() }),
       find: () => [],
       search: async ({ kind, averageWeight, limit }) => {
         const areas = await searchedAreas(averageWeight ?? 0)
-        const found = await Promise.all(areas.towns.map((t) => venuesIn(t, kind)))
-        const listed = new Set((await shortlistVenues()).map((v) => v.placeId))
+        const found = await Promise.all(areas.towns.map((t) => venuesIn(t, kind, myMust())))
+        const listed = new Set((await shortlistItems()).map((i) => i.label))
         const weight = averageWeight ?? 0
         const score = (v: SampleVenue) => (1 - weight) * v.longest + weight * v.average
         const all = found
           .flat()
-          .map((v) => ({ ...v, onShortlist: listed.has(v.placeId) }))
+          .map((v) => ({ ...v, onShortlist: listed.has(`${v.name}, ${v.town}`) }))
           .sort((a, b) => score(a) - score(b) || a.name.localeCompare(b.name))
         const shown = limit ?? VENUE_PAGE
         return {
@@ -482,23 +550,187 @@ export function sampleHandlers(stage: SampleStage, now = new Date()): Handlers {
       }),
     },
     vote: {
-      mine: () => null,
+      mine: ({ token }) => (token && Array.isArray(state.ballot) ? { ranking: state.ballot } : null),
       status: async () => {
         const items = await shortlistItems()
+        const voted = stage === 'planning' ? 0 : stage === 'voting' ? 3 : state.ballot === 'none' ? 3 : 4
         return {
           phase,
-          deadline: stage === 'voting' ? deadline : null,
+          deadline: stage === 'voting' ? (state.deadline === undefined ? defaultDeadline : state.deadline) : null,
           isOrganizer: true,
           iVoted: false,
-          turnout: { voted: stage === 'planning' ? 0 : stage === 'voting' ? 3 : 4, members: PEOPLE.length },
+          turnout: { voted, members: PEOPLE.length },
           candidates: stage === 'planning' ? [] : items.map((i) => ({ id: i.id, label: i.label })),
           canOpen: stage === 'planning',
           canClose: stage === 'voting',
           canReopen: false,
-          when,
+          when: state.when ?? defaultWhen,
           canSetTime: true,
           result: stage === 'decided' ? await result() : null,
         }
+      },
+    },
+  }
+}
+
+/**
+ * The writes the sample acts out in the page, so a visitor sees what each one
+ * does. They change `state` and nothing else; `go` moves the sample to another
+ * stage, as opening, closing or finishing a vote does for real.
+ */
+export function sampleMutations(
+  stage: SampleStage,
+  state: SampleState,
+  go: (next: SampleStage) => void,
+  now = () => new Date(),
+): Handlers {
+  const handlers = sampleHandlers(stage, now(), state)
+  const list = () => handlers.shortlist!.list!({ meetupId: SAMPLE_MEETUP_ID }) as Promise<Outputs['shortlist']['list']>
+
+  /** Puts an item on the shortlist, with the same checks the server makes. */
+  const addItem = async (item: Omit<ShortlistItem, 'id' | 'addedBy' | 'canRemove'>) => {
+    if (stage !== 'planning') throw new Error('Voting has opened, so the shortlist is set.')
+    const current = await list()
+    if (current.items.some((i) => i.label === item.label)) {
+      throw new Error('That place is already on the shortlist.')
+    }
+    if (current.items.length >= SHORTLIST_MAX) throw new Error('The shortlist is full.')
+    const added: ShortlistItem = {
+      ...item,
+      id: addedId(state.added.length + state.removed.size + 1),
+      addedBy: nameOf.get(ME) ?? 'You',
+      canRemove: true,
+    }
+    state.added.push(added)
+    return { id: added.id, label: added.label }
+  }
+
+  return {
+    venues: {
+      add: async ({ venueToken, note }) => {
+        const placeId = venueToken.replace(/^sample-token-/, '')
+        const [, townId, kind] = placeId.split('-')
+        const where = places.find((p) => p.id === townId)
+        const kinds = Object.keys(MADE_UP) as VenueKind[]
+        const venue =
+          where && kinds.includes(kind as VenueKind)
+            ? (await venuesIn(where, kind as VenueKind, mustOf(state.needs ?? MY_NEEDS))).find(
+                (v) => v.placeId === placeId,
+              )
+            : undefined
+        if (!venue || !where) throw new Error("That place isn't in the sample.")
+        return addItem({
+          kind: 'venue',
+          townId: Number(where.id),
+          label: `${venue.name}, ${venue.town}`,
+          lat: venue.lat,
+          lng: venue.lng,
+          note: note?.trim() || null,
+          venue: {
+            name: venue.name,
+            town: venue.town,
+            address: null,
+            category: venue.category,
+            lat: venue.lat,
+            lng: venue.lng,
+            suitsEveryone: venue.suitsEveryone,
+            fitsMe: venue.fitsMe,
+          },
+        })
+      },
+      addOwn: ({ name, townId, note }) => {
+        const where = places.find((p) => Number(p.id) === townId)
+        if (!where) throw new Error('Pick a town.')
+        const clean = name.trim()
+        return addItem({
+          kind: 'venue',
+          townId,
+          label: `${clean}, ${where.name}`,
+          lat: where.lat,
+          lng: where.lng,
+          note: note?.trim() || null,
+          venue: {
+            name: clean,
+            town: where.name,
+            address: null,
+            category: null,
+            lat: where.lat,
+            lng: where.lng,
+            suitsEveryone: false,
+            fitsMe: 'unknown',
+          },
+        })
+      },
+      setMyNeeds: ({ needs }) => {
+        state.needs = needs
+        return { needs }
+      },
+    },
+    shortlist: {
+      remove: async ({ itemId }) => {
+        if (stage !== 'planning') throw new Error('Voting has opened, so the shortlist is set.')
+        if (!(await list()).items.some((i) => i.id === itemId)) throw new Error('That place is not on the shortlist.')
+        const index = state.added.findIndex((i) => i.id === itemId)
+        if (index >= 0) state.added.splice(index, 1)
+        else state.removed.add(itemId)
+        return { removed: true }
+      },
+    },
+    checkin: {
+      send: ({ text }) => {
+        const asked = state.chat.filter((m) => m.role === 'user').length
+        const nextId = MESSAGES.length + state.chat.length + 1
+        const messages: Message[] = [
+          { id: nextId, role: 'user', text: text.trim() },
+          {
+            id: nextId + 1,
+            role: 'assistant',
+            text: SAMPLE_REPLIES[Math.min(asked, SAMPLE_REPLIES.length - 1)]!,
+            offer: 'towns',
+          },
+        ]
+        state.chat.push(...messages)
+        return { messages }
+      },
+    },
+    vote: {
+      open: async ({ deadline }) => {
+        if (stage !== 'planning') throw new Error('Voting is already open.')
+        if ((await list()).items.length < 2) throw new Error('Put at least two places on the shortlist first.')
+        state.ballot = null
+        state.deadline = deadline
+        go('voting')
+        return { opened: true }
+      },
+      cast: async ({ ranking, token }) => {
+        if (stage !== 'voting') throw new Error('Voting is not open.')
+        const ids = new Set((await list()).items.map((i) => i.id))
+        if (ranking.length !== ids.size || ranking.some((id) => !ids.has(id))) {
+          throw new Error('Rank every place on the shortlist.')
+        }
+        state.ballot = [...ranking]
+        // Theo, Priya and Sam have voted, so Maya's ballot is the last one and closes the vote, as for real.
+        go('decided')
+        return { token: token ?? sampleToken(), changed: !!token }
+      },
+      close: () => {
+        if (stage !== 'voting') throw new Error('Voting is not open.')
+        state.ballot = 'none'
+        go('decided')
+        return { closed: true }
+      },
+      reopen: () => {
+        if (stage !== 'decided') throw new Error('There is no vote to reopen.')
+        state.ballot = null
+        go('planning')
+        return { reopened: true }
+      },
+    },
+    calendar: {
+      setTime: ({ startsAt, timeZone, durationMinutes }) => {
+        if (startsAt.getTime() <= now().getTime()) throw new Error('Pick a time in the future.')
+        state.when = { startsAt, timeZone, durationMinutes }
+        return { saved: true }
       },
     },
   }

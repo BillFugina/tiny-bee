@@ -8,7 +8,7 @@ import { authClient } from '../lib/auth-client'
 import { SampleContext } from '../lib/sample'
 import { TRPCProvider } from '../lib/trpc'
 import { sampleLink } from '../sample/link'
-import { SAMPLE_MEETUP_ID, type SampleStage } from '../sample/meetup'
+import { newSampleState, SAMPLE_MEETUP_ID, type SampleStage, type SampleState } from '../sample/meetup'
 import { MemberView } from './MeetupPage'
 
 const STAGES: { stage: SampleStage; label: string }[] = [
@@ -18,15 +18,17 @@ const STAGES: { stage: SampleStage; label: string }[] = [
 ]
 
 /**
- * A read-only meetup anyone can open without an account. The people and places
- * are made up, everything is answered in the browser, and every change fails
- * with a note that it's only a sample.
+ * A meetup anyone can open without an account. The people and places are made
+ * up and everything is answered in the browser. What the visitor does (a place
+ * shortlisted, a message, a vote) plays out on the page and is never saved.
  */
 export function SamplePage() {
   const { data: session } = authClient.useSession()
   const [params, setParams] = useSearchParams()
   const asked = params.get('view')
   const stage = STAGES.find((s) => s.stage === asked)?.stage ?? 'planning'
+  // What the visitor has done here, kept for as long as the page is open.
+  const [state] = useState<SampleState>(newSampleState)
 
   const show = (next: SampleStage) => {
     setParams((p) => {
@@ -45,8 +47,8 @@ export function SamplePage() {
             Sample meetup
           </p>
           <p>
-            Maya, Theo, Priya and Sam are made up, and so are the places. You're looking around as Maya, and nothing you
-            do here saves.
+            Maya, Theo, Priya and Sam are made up, and so are the places. You're Maya, so go ahead and try things: it
+            all plays out on this page, and nothing is saved.
           </p>
         </div>
         <div className="kind-chips" role="group" aria-label="Show the meetup while">
@@ -56,7 +58,13 @@ export function SamplePage() {
               type="button"
               aria-pressed={stage === s.stage}
               className={stage === s.stage ? 'pill-button pill-button--on' : 'pill-button'}
-              onClick={() => show(s.stage)}
+              onClick={() => {
+                if (s.stage === stage) return
+                // Jumping to a stage shows it as it starts: the visitor's shortlist and chat stay, their vote doesn't.
+                state.ballot = null
+                state.deadline = undefined
+                show(s.stage)
+              }}
             >
               {s.label}
             </button>
@@ -66,13 +74,13 @@ export function SamplePage() {
           Start your own <ArrowRightIcon size={16} />
         </Link>
       </section>
-      <SampleMeetup key={stage} stage={stage} />
+      <SampleMeetup key={stage} stage={stage} state={state} onStage={show} />
     </SampleContext.Provider>
   )
 }
 
 /** One stage of the sample, with its own cache so switching stages starts clean. */
-function SampleMeetup({ stage }: { stage: SampleStage }) {
+function SampleMeetup(props: { stage: SampleStage; state: SampleState; onStage: (next: SampleStage) => void }) {
   const [queryClient] = useState(
     () =>
       new QueryClient({
@@ -82,7 +90,11 @@ function SampleMeetup({ stage }: { stage: SampleStage }) {
         },
       }),
   )
-  const [trpcClient] = useState(() => createTRPCClient<AppRouter>({ links: [sampleLink(stage)] }))
+  const [trpcClient] = useState(() =>
+    createTRPCClient<AppRouter>({
+      links: [sampleLink(props.stage, { state: props.state, onStage: props.onStage })],
+    }),
+  )
   return (
     <QueryClientProvider client={queryClient}>
       <TRPCProvider trpcClient={trpcClient} queryClient={queryClient}>

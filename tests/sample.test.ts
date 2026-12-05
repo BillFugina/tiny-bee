@@ -5,7 +5,14 @@ import { describe, expect, it } from 'vitest'
 import type { AppRouter } from '../server/routers/index.js'
 import { FAVOR_CHOICES, VENUE_KINDS } from '../shared/schemas.js'
 import { findHandler, sampleLink } from '../src/sample/link.js'
-import { SAMPLE_MEETUP_ID, SAMPLE_READ_ONLY, sampleHandlers, type SampleStage } from '../src/sample/meetup.js'
+import {
+  newSampleState,
+  SAMPLE_MEETUP_ID,
+  SAMPLE_READ_ONLY,
+  sampleHandlers,
+  type SampleStage,
+  type SampleState,
+} from '../src/sample/meetup.js'
 
 const STAGES: SampleStage[] = ['planning', 'voting', 'decided']
 const WEIGHTS = FAVOR_CHOICES.map((c) => c.weight)
@@ -37,9 +44,12 @@ function readsInMeetupPage(): string[] {
   return [...found].sort()
 }
 
-function client(stage: SampleStage) {
-  return createTRPCClient<AppRouter>({ links: [sampleLink(stage)] })
+function client(stage: SampleStage, state?: SampleState, onStage?: (next: SampleStage) => void) {
+  return createTRPCClient<AppRouter>({ links: [sampleLink(stage, { state, onStage })] })
 }
+
+/** Lets a stage change, which the sample makes after a write's result, land. */
+const settle = () => new Promise((resolve) => setTimeout(resolve, 0))
 
 describe('sample meetup', () => {
   it('answers every read the meetup page makes', () => {
@@ -50,11 +60,91 @@ describe('sample meetup', () => {
     expect(missing).toEqual([])
   })
 
-  it.each(STAGES)('refuses every write while %s', async (stage) => {
+  it.each(STAGES)('refuses the writes it does not act out while %s', async (stage) => {
     const trpc = client(stage)
-    await expect(trpc.vote.open.mutate({ meetupId } as never)).rejects.toThrow(SAMPLE_READ_ONLY)
-    await expect(trpc.venues.add.mutate({ meetupId, venueToken: 'sample-token-x' })).rejects.toThrow(SAMPLE_READ_ONLY)
-    await expect(trpc.checkin.send.mutate({ meetupId, text: 'hi' })).rejects.toThrow(SAMPLE_READ_ONLY)
+    await expect(trpc.meetups.setMyStart.mutate({ meetupId, townId: 1, maxMinutes: 60 })).rejects.toThrow(
+      SAMPLE_READ_ONLY,
+    )
+    await expect(trpc.invites.send.mutate({ meetupId, emails: ['a@b.co'] } as never)).rejects.toThrow(SAMPLE_READ_ONLY)
+  })
+
+  it('adds a searched place to the shortlist, then refuses it twice and past the limit', async () => {
+    const state = newSampleState()
+    const trpc = client('planning', state)
+    const found = await trpc.venues.search.query({ meetupId, kind: 'cafe', averageWeight: 0, limit: 40 })
+    const [first, ...rest] = found.venues.filter((v) => !v.onShortlist)
+    const added = await trpc.venues.add.mutate({ meetupId, venueToken: first!.token, note: 'Big tables' })
+    expect(added.label).toBe(`${first!.name}, ${first!.town}`)
+
+    const list = await trpc.shortlist.list.query({ meetupId })
+    expect(list.items).toHaveLength(4)
+    expect(list.items.at(-1)).toMatchObject({ label: added.label, note: 'Big tables', addedBy: 'Maya' })
+    const again = await trpc.venues.search.query({ meetupId, kind: 'cafe', averageWeight: 0, limit: 40 })
+    expect(again.venues.find((v) => v.token === first!.token)?.onShortlist).toBe(true)
+    await expect(trpc.venues.add.mutate({ meetupId, venueToken: first!.token })).rejects.toThrow(/already/)
+
+    for (const v of rest.slice(0, 4)) await trpc.venues.add.mutate({ meetupId, venueToken: v.token })
+    await expect(trpc.venues.add.mutate({ meetupId, venueToken: rest[4]!.token })).rejects.toThrow(/full/)
+    await trpc.shortlist.remove.mutate({ meetupId, itemId: added.id })
+    expect((await trpc.shortlist.list.query({ meetupId })).items).toHaveLength(7)
+  })
+
+  it('answers a chat message and keeps it in the history', async () => {
+    const state = newSampleState()
+    const trpc = client('planning', state)
+    const before = await trpc.checkin.history.query({ meetupId })
+    const sent = await trpc.checkin.send.mutate({ meetupId, text: 'Can we go somewhere with a patio?' })
+    expect(sent.messages.map((m) => m.role)).toEqual(['user', 'assistant'])
+    expect(sent.messages[1]!.text).toMatch(/sample/)
+    const after = await trpc.checkin.history.query({ meetupId })
+    expect(after.messages).toHaveLength(before.messages.length + 2)
+    expect(new Set(after.messages.map((m) => m.id)).size).toBe(after.messages.length)
+  })
+
+  it("carries the visitor's shortlist into the vote, and their ballot into the result", async () => {
+    const state = newSampleState()
+    const stages: SampleStage[] = []
+    const planning = client('planning', state, (next) => stages.push(next))
+    const found = await planning.venues.search.query({ meetupId, kind: 'bar', averageWeight: 0 })
+    const mine = await planning.venues.add.mutate({ meetupId, venueToken: found.venues[0]!.token })
+    await planning.vote.open.mutate({ meetupId, deadline: null })
+    await settle()
+    expect(stages).toEqual(['voting'])
+
+    const voting = client('voting', state, (next) => stages.push(next))
+    const status = await voting.vote.status.query({ meetupId })
+    expect(status.candidates.map((c) => c.id)).toContain(mine.id)
+    expect(status.deadline).toBeNull()
+    await expect(voting.vote.cast.mutate({ meetupId, ranking: [mine.id] })).rejects.toThrow(/every place/)
+    const ranking = [mine.id, ...status.candidates.map((c) => c.id).filter((id) => id !== mine.id)]
+    const cast = await voting.vote.cast.mutate({ meetupId, ranking })
+    expect(cast.token).toMatch(/^[A-Za-z0-9_-]{32}$/)
+    await settle()
+    expect(stages).toEqual(['voting', 'decided'])
+
+    const decided = await client('decided', state).vote.status.query({ meetupId })
+    expect(decided.turnout.voted).toBe(4)
+    expect(decided.result?.winner).not.toBeNull()
+    const firstRound = decided.result!.rounds[0]!
+    expect(firstRound.tallies.find((t) => t.id === mine.id)?.votes).toBe(1)
+  })
+
+  it('closes the vote without the visitor, and sets the meetup time', async () => {
+    const state = newSampleState()
+    const stages: SampleStage[] = []
+    const voting = client('voting', state, (next) => stages.push(next))
+    await expect(
+      voting.calendar.setTime.mutate({ meetupId, startsAt: new Date(0), timeZone: 'UTC', durationMinutes: 60 }),
+    ).rejects.toThrow(/future/)
+    const startsAt = new Date(Date.now() + 30 * 24 * 60 * 60_000)
+    await voting.calendar.setTime.mutate({ meetupId, startsAt, timeZone: 'America/New_York', durationMinutes: 90 })
+    await voting.vote.close.mutate({ meetupId })
+    await settle()
+    expect(stages).toEqual(['decided'])
+    const decided = await client('decided', state).vote.status.query({ meetupId })
+    expect(decided.turnout.voted).toBe(3)
+    expect(decided.when?.startsAt).toEqual(startsAt)
+    expect(decided.result?.winner).not.toBeNull()
   })
 
   it('finds fair towns, and the Favor choice changes their order', async () => {

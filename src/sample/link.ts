@@ -1,7 +1,14 @@
 import { TRPCClientError, type TRPCLink } from '@trpc/client'
 import { observable } from '@trpc/server/observable'
 import type { AppRouter } from '../../server/routers/index.js'
-import { SAMPLE_READ_ONLY, sampleHandlers, type SampleStage } from './meetup.js'
+import {
+  newSampleState,
+  SAMPLE_READ_ONLY,
+  sampleHandlers,
+  sampleMutations,
+  type SampleStage,
+  type SampleState,
+} from './meetup.js'
 
 type Handler = (input: unknown) => unknown
 
@@ -14,21 +21,28 @@ export function findHandler(handlers: ReturnType<typeof sampleHandlers>, path: s
 
 /**
  * A tRPC link that never reaches the server. Reads are answered from the
- * sample meetup; every write fails with a message saying it's only a sample.
+ * sample meetup, and the writes a visitor can make are acted out on `state`,
+ * in the page only. Anything else fails with a note that it's only a sample.
  * Data isn't serialized, so dates stay dates without superjson.
  */
-export function sampleLink(stage: SampleStage): TRPCLink<AppRouter> {
-  const handlers = sampleHandlers(stage)
+export function sampleLink(
+  stage: SampleStage,
+  options: { state?: SampleState; onStage?: (next: SampleStage) => void } = {},
+): TRPCLink<AppRouter> {
+  const state = options.state ?? newSampleState()
+  const handlers = sampleHandlers(stage, new Date(), state)
+  // Move stages once the write's own result is in, so the page that made it hears back first.
+  const mutations = sampleMutations(stage, state, (next) => setTimeout(() => options.onStage?.(next), 0))
   return () =>
     ({ op }) =>
       observable((observer) => {
         let live = true
         const fail = (message: string) => observer.error(new TRPCClientError(message))
-        const handler = op.type === 'query' ? findHandler(handlers, op.path) : undefined
-        if (op.type !== 'query') {
-          fail(SAMPLE_READ_ONLY)
-        } else if (!handler) {
-          fail("This part isn't in the sample. Sign in to start your own meetup.")
+        const handler = findHandler(op.type === 'query' ? handlers : mutations, op.path)
+        if (!handler) {
+          fail(
+            op.type === 'query' ? "This part isn't in the sample. Sign in to start your own meetup." : SAMPLE_READ_ONLY,
+          )
         } else {
           Promise.resolve()
             .then(() => handler(op.input))
@@ -39,7 +53,7 @@ export function sampleLink(stage: SampleStage): TRPCLink<AppRouter> {
                 observer.complete()
               },
               (error: unknown) => {
-                if (live) fail(error instanceof Error ? error.message : "The sample couldn't load this.")
+                if (live) fail(error instanceof Error ? error.message : "The sample couldn't do that.")
               },
             )
         }

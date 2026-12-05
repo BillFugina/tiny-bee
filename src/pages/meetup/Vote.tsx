@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from 'react'
 import { ArrowDownIcon, ArrowUpIcon, GripVerticalIcon, InfoIcon, MapPinIcon, VoteIcon } from '../../components/icons'
 import { startingRanking } from '../../lib/ballotOrder'
 import { readBallotToken, saveBallotToken } from '../../lib/ballotToken'
+import { useIsSample } from '../../lib/sample'
 import { useTRPC } from '../../lib/trpc'
 import { useSlideRows } from '../../lib/useSlideRows'
 import { BallotMap } from './MeetupMaps'
@@ -61,7 +62,9 @@ type Candidate = { id: string; label: string }
 
 function Ballot(props: { meetupId: string; userId: string; candidates: Candidate[]; iVoted: boolean }) {
   const trpc = useTRPC()
-  const [token, setToken] = useState(() => readBallotToken(props.meetupId, props.userId))
+  // The sample's ballot lives only on the page, so it keeps no token in this browser.
+  const isSample = useIsSample()
+  const [token, setToken] = useState(() => (isSample ? null : readBallotToken(props.meetupId, props.userId)))
   const mine = useQuery(
     trpc.vote.mine.queryOptions({ meetupId: props.meetupId, token: token ?? '' }, { enabled: !!token }),
   )
@@ -81,7 +84,7 @@ function Ballot(props: { meetupId: string; userId: string; candidates: Candidate
       token={token}
       initial={mine.data?.ranking ?? []}
       onCast={(next) => {
-        saveBallotToken(props.meetupId, props.userId, next)
+        if (!isSample) saveBallotToken(props.meetupId, props.userId, next)
         setToken(next)
       }}
     />
