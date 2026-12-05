@@ -2391,6 +2391,15 @@ p.results__next {
   border-radius: var(--radius);
   background: var(--surface-2);
 }
+.round-card__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.round-card__tallies {
+  color: var(--muted);
+}
 .breakdown__foot {
   padding-top: 14px;
   border-top: 1px solid var(--border);
