@@ -4,6 +4,7 @@ import { useEffect, useRef, useState, type RefObject } from 'react'
 import { DRIVE_LIMIT, DRIVE_PRESETS, startFields } from '../../../shared/schemas'
 import { MapPinIcon, NavigationIcon } from '../../components/icons'
 import { formatMinutes } from '../../lib/format'
+import { useIsSample } from '../../lib/sample'
 import { useCombobox } from '../../lib/useCombobox'
 import { useDebounced } from '../../lib/useDebounced'
 import { useTRPC } from '../../lib/trpc'
@@ -21,6 +22,7 @@ export function StartForm(props: {
 }) {
   const trpc = useTRPC()
   const queryClient = useQueryClient()
+  const isSample = useIsSample()
   const [townText, setTownText] = useState(props.start?.label ?? '')
   const [showSuggestions, setShowSuggestions] = useState(false)
   const [editing, setEditing] = useState(false)
@@ -72,16 +74,21 @@ export function StartForm(props: {
         <span className="start-summary__text">
           From <strong>{props.start.label}</strong>, driving up to <strong>{formatMinutes(props.maxMinutes)}</strong>
         </span>
-        <button
-          type="button"
-          className="link"
-          onClick={() => {
-            restore()
-            setEditing(true)
-          }}
-        >
-          Change
-        </button>
+        {isSample ? (
+          // Every drive time in the sample is worked out from these starts, so they stay put.
+          <span className="muted small">Fixed in the sample, so the drive times add up</span>
+        ) : (
+          <button
+            type="button"
+            className="link"
+            onClick={() => {
+              restore()
+              setEditing(true)
+            }}
+          >
+            Change
+          </button>
+        )}
       </div>
     )
   }
