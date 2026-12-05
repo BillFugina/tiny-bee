@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react'
 import { Link, useLocation, useParams, useSearchParams } from 'react-router'
 import { useActiveMeetupTitle } from '../lib/activeMeetup'
 import { authClient } from '../lib/auth-client'
+import { pageTitle, useDocumentTitle } from '../lib/pageTitle'
 import {
   currentStep,
   nextStep,
@@ -40,6 +41,12 @@ export function MeetupPage() {
   return <SignedInMeetup meetupId={meetupId} />
 }
 
+/** The tab title while a meetup loads, once it's found, or when the link leads nowhere. */
+function meetupPageTitle(isPending: boolean, title: string | undefined): string {
+  if (isPending) return pageTitle()
+  return pageTitle(title ?? 'Meetup not found')
+}
+
 /**
  * The invite link before sign-in: which meetup, who sent it, what Tiny Bee
  * does, and a way in that comes back here. Shows only the title and the
@@ -49,6 +56,7 @@ function SignedOutInvite({ meetupId, next }: { meetupId: string; next: string })
   const trpc = useTRPC()
   const invite = useQuery(trpc.meetups.invitePreview.queryOptions({ meetupId }, { retry: false }))
   const back = encodeURIComponent(next)
+  useDocumentTitle(meetupPageTitle(invite.isPending, invite.data?.title))
 
   if (invite.isPending) return <p className="muted">Loading…</p>
   if (!invite.data) {
@@ -98,6 +106,7 @@ function SignedInMeetup({ meetupId }: { meetupId: string }) {
   const queryClient = useQueryClient()
   const [, setParams] = useSearchParams()
   const preview = useQuery(trpc.meetups.preview.queryOptions({ meetupId }, { retry: false }))
+  useDocumentTitle(meetupPageTitle(preview.isPending, preview.data?.title))
   const join = useMutation(
     trpc.meetups.join.mutationOptions({
       onSuccess: () => {
@@ -156,6 +165,7 @@ export function MemberView({ meetupId }: { meetupId: string }) {
   const meetup = useQuery(trpc.meetups.get.queryOptions({ meetupId }))
   useLiveMeetup(meetupId)
   useActiveMeetupTitle(meetup.data?.title ?? '')
+  useDocumentTitle(pageTitle(meetup.data?.title))
   const [inviteOpen, setInviteOpen] = useState(false)
   const [params, setParams] = useSearchParams()
   const wide = useWideLayout()

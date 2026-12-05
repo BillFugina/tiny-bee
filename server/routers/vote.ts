@@ -1,5 +1,12 @@
 import { sendCalendarInvitesLater } from '../meetups/calendar.js'
-import { castBallot, closeVotingAsOrganizer, myBallot, openVoting, voteStatus } from '../meetups/vote.js'
+import {
+  castBallot,
+  closeVotingAsOrganizer,
+  myBallot,
+  openVoting,
+  reopenShortlist,
+  voteStatus,
+} from '../meetups/vote.js'
 import { castBallotInput, meetupIdInput, myBallotInput, openVotingInput } from '../../shared/schemas.js'
 import { meetupChangeProcedure, protectedProcedure, router } from '../trpc.js'
 
@@ -28,4 +35,8 @@ export const voteRouter = router({
     await sendCalendarInvitesLater(ctx.db, ctx, input.meetupId)
     return closed
   }),
+  /** After a vote with no winner, the organizer puts the shortlist back up for a new one. */
+  reopen: meetupChangeProcedure
+    .input(meetupIdInput)
+    .mutation(({ ctx, input }) => reopenShortlist(ctx.db, input.meetupId, ctx.user.id)),
 })

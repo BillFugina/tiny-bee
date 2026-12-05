@@ -336,4 +336,32 @@ describe.skipIf(!url)('shortlist and vote against Postgres', () => {
     expect(late).toMatchObject({ phase: 'decided' })
     expect(late.result?.winner?.label).toBe('Diner, Eastford, NC')
   })
+  it('reopens the shortlist after a vote nobody voted in, for the organizer only', async () => {
+    const { meetupId, westford, midway, eastford } = await meetupWithShortlist()
+    await expect(as(organizer).vote.reopen({ meetupId })).rejects.toMatchObject({
+      message: 'Only a vote that ended with no winner can be reopened.',
+    })
+    await as(organizer).vote.open({ meetupId, deadline: null })
+    await as(organizer).vote.close({ meetupId })
+    const empty = await as(ana).vote.status({ meetupId })
+    expect(empty).toMatchObject({ phase: 'decided', canReopen: false, result: { winner: null, rounds: [] } })
+    expect((await as(organizer).vote.status({ meetupId })).canReopen).toBe(true)
+
+    await expect(as(ana).vote.reopen({ meetupId })).rejects.toMatchObject({ code: 'FORBIDDEN' })
+    await expect(as(organizer).vote.reopen({ meetupId })).resolves.toEqual({ reopened: true })
+    const reopened = await as(organizer).vote.status({ meetupId })
+    expect(reopened).toMatchObject({ phase: 'planning', deadline: null, result: null, canOpen: true })
+    expect(reopened.candidates).toHaveLength(3)
+
+    // A new vote runs as usual, and a picked place can't be reopened.
+    await as(organizer).vote.open({ meetupId, deadline: null })
+    await as(ana).vote.cast({ meetupId, ranking: [midway, westford, eastford] })
+    await as(organizer).vote.close({ meetupId })
+    const decided = await as(organizer).vote.status({ meetupId })
+    expect(decided).toMatchObject({ phase: 'decided', canReopen: false })
+    expect(decided.result?.winner?.label).toBe('Diner, Midway, NC')
+    await expect(as(organizer).vote.reopen({ meetupId })).rejects.toMatchObject({
+      message: 'Only a vote that ended with no winner can be reopened.',
+    })
+  })
 })

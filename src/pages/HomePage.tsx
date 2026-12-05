@@ -19,11 +19,13 @@ import {
   UsersIcon,
 } from '../components/icons'
 import { authClient } from '../lib/auth-client'
+import { HOME_TITLE, pageTitle, useDocumentTitle } from '../lib/pageTitle'
 import { describeSaved } from '../lib/savedPrefs'
 import { useTRPC } from '../lib/trpc'
 
 export function HomePage() {
   const { data: session, isPending } = authClient.useSession()
+  useDocumentTitle(isPending ? pageTitle() : session ? pageTitle('Your meetups') : HOME_TITLE)
 
   if (isPending) return <HomeHero />
   if (session) {
@@ -200,7 +202,7 @@ function AgentCallout() {
           Plan with your own AI agent
         </h2>
         <p>
-          Use Claude, Codex or another agent you already have? Connect it to tiny-bee and it can join your meetups, set
+          Use Claude, Codex or another agent you already have? Connect it to Tiny Bee and it can join your meetups, set
           your start and cast your vote once you approve.
         </p>
       </div>
@@ -252,7 +254,7 @@ function MyMeetups() {
             <span className="start-card__plus" aria-hidden="true">
               <PlusIcon size={20} />
             </span>
-            <h2 id="start-title">Start a Meetup</h2>
+            <h2 id="start-title">Start a meetup</h2>
             <p>Give the idea a name. The rest can come together as you go.</p>
           </div>
           <p className="start-card__note">
@@ -302,7 +304,7 @@ function MyMeetups() {
           <div>
             <p className="kicker">Your plans</p>
             <h2 id="your-meetups" className="section-title">
-              Your Meetups
+              Your meetups
             </h2>
           </div>
           {count ? (

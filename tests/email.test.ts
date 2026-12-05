@@ -121,7 +121,7 @@ describe('email content', () => {
       url: 'https://tiny-bee.example/m/123',
       idempotencyKey: 'invite-1',
     })
-    expect(email.subject).toBe('Ana <script> invited you to "Lunch & "games"" on tiny-bee')
+    expect(email.subject).toBe('Ana <script> invited you to "Lunch & "games"" on Tiny Bee')
     expect(email.html).toContain('Ana &lt;script&gt;')
     expect(email.html).toContain('Lunch &amp; &quot;games&quot;')
     expect(email.html).not.toContain('<script>')
@@ -200,7 +200,7 @@ describe.skipIf(!url)('email invites against Postgres', () => {
     expect(email.sent).toHaveLength(1)
     const [sent] = email.sent as [Email]
     expect(sent.to).toBe(first)
-    expect(sent.subject).toBe('Ana invited you to "Picnic" on tiny-bee')
+    expect(sent.subject).toBe('Ana invited you to "Picnic" on Tiny Bee')
     expect(sent.text).toContain(`${origin}/m/${meetupId}`)
     expect(sent.idempotencyKey).toMatch(/^invite-/)
 
