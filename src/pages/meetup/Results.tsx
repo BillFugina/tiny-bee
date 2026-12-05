@@ -5,13 +5,13 @@ import type { AppRouter } from '../../../server/routers/index.js'
 import { CrownIcon, MapPinIcon, TrophyIcon } from '../../components/icons'
 import { useIsSample } from '../../lib/sample'
 import { useTRPC } from '../../lib/trpc'
+import { explainRound, isTieBreak, whyItWon } from './explainResult'
 import { WinnerMap } from './MeetupMaps'
 import { TownCard } from './TownCard'
 import { useInvalidateMeetup } from './useInvalidateMeetup'
 
 type Status = inferRouterOutputs<AppRouter>['vote']['status']
 type Result = NonNullable<Status['result']>
-type Round = Result['rounds'][number]
 
 /** The decided screen: the winner, why it won, and the round-by-round count. */
 export function Results({ meetupId }: { meetupId: string }) {
@@ -57,7 +57,9 @@ export function Results({ meetupId }: { meetupId: string }) {
           {final ? (
             <div className="results__why">
               <p className="field-label">Why it won</p>
-              <p>{explain(final)}</p>
+              {whyItWon(result.rounds).map((sentence) => (
+                <p key={sentence}>{sentence}</p>
+              ))}
             </div>
           ) : (
             <p className="muted">Nobody voted, so there was nothing to count.</p>
@@ -234,8 +236,14 @@ function Breakdown({ result }: { result: Result }) {
         <ol className="rounds">
           {result.rounds.map((round) => (
             <li key={round.number} className="round-card">
-              <p className="field-label">Round {round.number}</p>
-              <p>{explain(round)}</p>
+              <div className="round-card__head">
+                <p className="field-label">Round {round.number}</p>
+                {isTieBreak(round) ? <span className="pill">Tie-break</span> : null}
+              </div>
+              <p className="round-card__tallies small">
+                {round.tallies.map((t) => `${t.label}: ${t.votes === 1 ? '1 vote' : `${t.votes} votes`}`).join(' · ')}
+              </p>
+              <p>{explainRound(round, result.rounds)}</p>
               {round.exhausted ? (
                 <p className="muted small">
                   {round.exhausted === 1 ? '1 ballot has' : `${round.exhausted} ballots have`} no places left to count.
@@ -248,19 +256,4 @@ function Breakdown({ result }: { result: Result }) {
       <p className="muted small breakdown__foot">Ballots are counted without names.</p>
     </section>
   )
-}
-
-function explain(round: Round): string {
-  switch (round.reason) {
-    case 'majority':
-      return `${round.winner} has more than half the votes, so it wins.`
-    case 'last-standing':
-      return `${round.winner} is the only place left, so it wins.`
-    case 'fewest-votes':
-      return `${round.eliminated} has the fewest votes, so it's out. Its ballots move to their next choice.`
-    case 'tie-broken-by-earlier-round':
-      return `A tie for fewest votes. ${round.eliminated} had fewer in round ${round.tieBrokenByRound}, so it's out.`
-    case 'tie-broken-by-list-order':
-      return `A tie for fewest votes that earlier rounds can't break. ${round.eliminated} was shortlisted last, so it's out.`
-  }
 }

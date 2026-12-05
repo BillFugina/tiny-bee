@@ -275,6 +275,8 @@ function present(result: InstantRunoffResult, labels: Map<string, string>) {
       winner: name(round.winner),
       reason: round.reason.kind,
       tieBrokenByRound: round.reason.kind === 'tie-broken-by-earlier-round' ? round.reason.round : null,
+      // A tie-break's reason lists who tied; older stored results may not.
+      tied: 'tied' in round.reason ? (round.reason.tied ?? []).map((id) => name(id)!) : [],
     })),
   }
 }

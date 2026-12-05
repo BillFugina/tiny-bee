@@ -5,6 +5,7 @@ import { describe, expect, it } from 'vitest'
 import type { AppRouter } from '../server/routers/index.js'
 import { FAVOR_CHOICES, VENUE_KINDS } from '../shared/schemas.js'
 import { findHandler, sampleLink } from '../src/sample/link.js'
+import { whyItWon } from '../src/pages/meetup/explainResult.js'
 import {
   newSampleState,
   SAMPLE_MEETUP_ID,
@@ -152,6 +153,23 @@ describe('sample meetup', () => {
     expect(decided.result?.winner).not.toBeNull()
     const firstRound = decided.result!.rounds[0]!
     expect(firstRound.tallies.find((t) => t.id === mine.id)?.votes).toBe(1)
+  })
+
+  it("explains the decided sample's tie-breaks instead of calling the winner the only place left", async () => {
+    const decided = await client('decided').vote.status.query({ meetupId })
+    const rounds = decided.result!.rounds
+    // Three places and four ballots: a tie in round 1, then a 2-2 tie in round 2.
+    expect(rounds.map((r) => r.reason)).toEqual([
+      'tie-broken-by-list-order',
+      'tie-broken-by-earlier-round',
+      'last-standing',
+    ])
+    expect(rounds[1]!.tied).toHaveLength(2)
+    expect(rounds[1]!.tied).toContain(decided.result!.winner!.label)
+    const why = whyItWon(rounds)
+    expect(why[0]).toContain(`${decided.result!.winner!.label} and `)
+    expect(why[0]).toContain('tied 2–2 in round 2')
+    expect(why.join(' ')).not.toContain('only place')
   })
 
   it('closes the vote without the visitor, and sets the meetup time', async () => {

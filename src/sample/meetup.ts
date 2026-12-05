@@ -468,6 +468,7 @@ export function sampleHandlers(stage: SampleStage, now = new Date(), state: Samp
         winner: name(round.winner),
         reason: round.reason.kind,
         tieBrokenByRound: round.reason.kind === 'tie-broken-by-earlier-round' ? round.reason.round : null,
+        tied: 'tied' in round.reason ? round.reason.tied.map((id) => name(id)!) : [],
       })),
     }
   }
