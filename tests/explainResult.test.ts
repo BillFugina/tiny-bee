@@ -122,3 +122,20 @@ describe('explainRound', () => {
     )
   })
 })
+
+describe('shortlist-order tie-breaks after earlier rounds narrowed the tie', () => {
+  // Shortlist order A, B, C, D. Round 1: A 2, B 2, C 3, D 2; D goes out by
+  // shortlist order. Round 2: A 3, B 3, C 3. Round 1 rules C out of the tie,
+  // then shortlist order sends B out of A and B, though C was added after B.
+  const rounds = count(['A', 'B', 'C', 'D'], [['A'], ['A'], ['B'], ['B'], ['C'], ['C'], ['C'], ['D', 'A'], ['D', 'B']])
+
+  it('does not claim every tied place was level before, or that the loser was added last of all', () => {
+    expect(rounds[1]).toMatchObject({ eliminated: 'B', reason: 'tie-broken-by-list-order', tied: ['A', 'B', 'C'] })
+    expect(explainRound(rounds[1]!, rounds)).toBe(
+      "A, B and C tied for fewest votes, with 3 votes each. Earlier rounds didn't settle it, and of the places still level, B was added to the shortlist last, so it's out.",
+    )
+    expect(whyItWon(rounds).join(' ')).toContain(
+      "Round 2 also had a tie for fewest votes between A, B and C. Earlier rounds didn't settle it, so B went out because, of the places still level, it was added to the shortlist last.",
+    )
+  })
+})

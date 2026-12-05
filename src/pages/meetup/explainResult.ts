@@ -70,7 +70,11 @@ export function explainRound(round: ExplainedRound, rounds: readonly ExplainedRo
       return `${tiedFor(round)} ${out} had fewer in round ${round.tieBrokenByRound}${countsFor(back, round.tied)}, so it's out.`
     }
     case 'tie-broken-by-list-order':
-      return `${tiedFor(round)}${levelBefore(round)} ${out} was added to the shortlist last, so it's out.`
+      if (round.number === 1) return `${tiedFor(round)} ${out} was added to the shortlist last, so it's out.`
+      if (round.tied.length === 2) {
+        return `${tiedFor(round)} They were level in every earlier round too. ${out} was added to the shortlist last, so it's out.`
+      }
+      return `${tiedFor(round)} Earlier rounds didn't settle it, and of the places still level, ${out} was added to the shortlist last, so it's out.`
   }
 }
 
@@ -97,8 +101,15 @@ function earlierTie(round: ExplainedRound, rounds: readonly ExplainedRound[], al
     const back = tieRound(round, rounds)
     return `${tied} ${out} went out because it had fewer votes in round ${round.tieBrokenByRound}${countsFor(back, round.tied)}.`
   }
-  const why = round.number === 1 ? 'there was no earlier round to break it' : 'they were level in every earlier round'
-  return `${tied} ${capitalize(why)}, so ${out} went out because it was added to the shortlist last.`
+  if (round.number === 1) {
+    return `${tied} There was no earlier round to break it, so ${out} went out because it was added to the shortlist last.`
+  }
+  if (round.tied.length === 2) {
+    return `${tied} They were level in every earlier round, so ${out} went out because it was added to the shortlist last.`
+  }
+  // With three or more tied, earlier rounds may have ruled some out first, so
+  // shortlist order only decided among the places still level.
+  return `${tied} Earlier rounds didn't settle it, so ${out} went out because, of the places still level, it was added to the shortlist last.`
 }
 
 function tiedFor(round: ExplainedRound): string {
@@ -107,10 +118,6 @@ function tiedFor(round: ExplainedRound): string {
   return round.tied.length > 1
     ? `${list(round.tied)} tied for fewest votes, with ${each}.`
     : `A tie for fewest votes, with ${each}.`
-}
-
-function levelBefore(round: ExplainedRound): string {
-  return round.number === 1 ? '' : ' They were level in every earlier round too.'
 }
 
 function tieRound(round: ExplainedRound, rounds: readonly ExplainedRound[]): ExplainedRound | undefined {
@@ -135,8 +142,4 @@ function list(labels: readonly string[]): string {
   if (labels.length <= 1) return labels[0] ?? ''
   if (labels.length === 2) return `${labels[0]} and ${labels[1]}`
   return `${labels.slice(0, -1).join(', ')} and ${labels.at(-1)}`
-}
-
-function capitalize(text: string): string {
-  return text.charAt(0).toUpperCase() + text.slice(1)
 }
