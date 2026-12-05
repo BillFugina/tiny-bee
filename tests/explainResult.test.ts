@@ -78,7 +78,7 @@ describe('explainRound', () => {
     )
     expect(rounds.map((round) => explainRound(round, rounds))).toEqual([
       "Bramble and Twin Oaks tied for fewest votes, with 1 vote each. Twin Oaks was added to the shortlist last, so it's out.",
-      "Clover and Bramble tied for fewest votes, with 2 votes each. Bramble had fewer in round 1 (Clover 2, Bramble 1), so it's out.",
+      "Clover and Bramble tied for fewest votes, with 2 votes each. Bramble had fewer in round 1 (1 to 2), so it's out.",
       'Clover is the only place left, so it wins.',
     ])
   })

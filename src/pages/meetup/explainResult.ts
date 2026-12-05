@@ -67,7 +67,7 @@ export function explainRound(round: ExplainedRound, rounds: readonly ExplainedRo
       return `${out} has the fewest votes, so it's out. Its ballots move to their next choice.`
     case 'tie-broken-by-earlier-round': {
       const back = tieRound(round, rounds)
-      return `${tiedFor(round)} ${out} had fewer in round ${round.tieBrokenByRound}${countsFor(back, round.tied)}, so it's out.`
+      return `${tiedFor(round)} ${out} had fewer in round ${round.tieBrokenByRound}${countsFor(back, round.tied, out)}, so it's out.`
     }
     case 'tie-broken-by-list-order':
       if (round.number === 1) return `${tiedFor(round)} ${out} was added to the shortlist last, so it's out.`
@@ -99,7 +99,7 @@ function earlierTie(round: ExplainedRound, rounds: readonly ExplainedRound[], al
   const tied = `Round ${round.number} ${also ? 'also ' : ''}had a tie for fewest votes between ${list(round.tied)}.`
   if (round.reason === 'tie-broken-by-earlier-round') {
     const back = tieRound(round, rounds)
-    return `${tied} ${out} went out because it had fewer votes in round ${round.tieBrokenByRound}${countsFor(back, round.tied)}.`
+    return `${tied} ${out} went out because it had fewer votes in round ${round.tieBrokenByRound}${countsFor(back, round.tied, out)}.`
   }
   if (round.number === 1) {
     return `${tied} There was no earlier round to break it, so ${out} went out because it was added to the shortlist last.`
@@ -129,13 +129,15 @@ function votesIn(round: ExplainedRound, label: string): number {
 }
 
 /**
- * The two tied places' votes in the round that broke their tie. With three or
- * more tied, earlier rounds may have narrowed them in steps, so one round's
- * counts could mislead; then no counts are shown.
+ * The two tied places' votes in the round that broke their tie, the place that
+ * went out first: " (1 to 2)". With three or more tied, earlier rounds may have
+ * narrowed them in steps, so one round's counts could mislead; then no counts
+ * are shown.
  */
-function countsFor(round: ExplainedRound | undefined, labels: readonly string[]): string {
-  if (!round || labels.length !== 2) return ''
-  return ` (${labels.map((label) => `${label} ${votesIn(round, label)}`).join(', ')})`
+function countsFor(round: ExplainedRound | undefined, labels: readonly string[], out: string): string {
+  const other = labels.find((label) => label !== out)
+  if (!round || labels.length !== 2 || other === undefined) return ''
+  return ` (${votesIn(round, out)} to ${votesIn(round, other)})`
 }
 
 function list(labels: readonly string[]): string {
