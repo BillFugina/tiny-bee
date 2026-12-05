@@ -69,8 +69,10 @@ const MY_NEEDS: { need: VenueNeed; strength: 'must' | 'nice' }[] = [
 const mustOf = (needs: readonly { need: VenueNeed; strength: 'must' | 'nice' }[]) =>
   needs.filter((n) => n.strength === 'must').map((n) => n.need)
 const MY_MUST: VenueNeed[] = mustOf(MY_NEEDS)
-/** Every need someone in the group must have, with no hint of who. */
-const GROUP_MUST: VenueNeed[] = ['vegetarian', 'wheelchair']
+/** What the others in the group must have, with no hint of who. */
+const OTHERS_MUST: VenueNeed[] = ['wheelchair']
+/** Every need someone in the group must have: the others' and Maya's own, as they stand. */
+const groupMust = (myMust: readonly VenueNeed[]): VenueNeed[] => [...new Set([...OTHERS_MUST, ...myMust])]
 
 /** A made-up place: its name, what kind of place it is, and what it offers. */
 type Made = readonly [name: string, category: string, needs: readonly VenueNeed[], hours: string]
@@ -228,7 +230,7 @@ async function venuesIn(where: Spot, kind: VenueKind, myMust: readonly VenueNeed
       features: needs.map((n) => VENUE_NEED_LABEL[n]),
       town: where.name,
       ...timesTo({ lat, lng }),
-      suitsEveryone: fitOf(needs, GROUP_MUST) === 'yes',
+      suitsEveryone: fitOf(needs, groupMust(myMust)) === 'yes',
       fitsMe: fitOf(needs, myMust),
       onShortlist: false,
     }
@@ -360,6 +362,8 @@ type When = { startsAt: Date; timeZone: string; durationMinutes: number }
 export interface SampleState {
   /** Places the visitor put on the shortlist, in the order they added them. */
   added: ShortlistItem[]
+  /** How many places the visitor has ever added, so each new one gets an id of its own. */
+  addedCount: number
   /** Shortlist places the visitor took off, by id. */
   removed: Set<string>
   /** The visitor's own messages to the planner and its replies. */
@@ -375,7 +379,7 @@ export interface SampleState {
 }
 
 export function newSampleState(): SampleState {
-  return { added: [], removed: new Set(), chat: [], ballot: null, needs: null, when: null }
+  return { added: [], addedCount: 0, removed: new Set(), chat: [], ballot: null, needs: null, when: null }
 }
 
 /** The planner's answers in the sample. It can't really plan, so it says what it would do. */
@@ -597,7 +601,7 @@ export function sampleMutations(
     if (current.items.length >= SHORTLIST_MAX) throw new Error('The shortlist is full.')
     const added: ShortlistItem = {
       ...item,
-      id: addedId(state.added.length + state.removed.size + 1),
+      id: addedId(++state.addedCount),
       addedBy: nameOf.get(ME) ?? 'You',
       canRemove: true,
     }

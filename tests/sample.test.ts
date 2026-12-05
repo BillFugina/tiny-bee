@@ -89,6 +89,31 @@ describe('sample meetup', () => {
     expect((await trpc.shortlist.list.query({ meetupId })).items).toHaveLength(7)
   })
 
+  it('gives every added place an id of its own, even after one is taken off', async () => {
+    const trpc = client('planning', newSampleState())
+    const found = await trpc.venues.search.query({ meetupId, kind: 'cafe', averageWeight: 0, limit: 40 })
+    const [a, b, c] = found.venues.filter((v) => !v.onShortlist)
+    const first = await trpc.venues.add.mutate({ meetupId, venueToken: a!.token })
+    await trpc.venues.add.mutate({ meetupId, venueToken: b!.token })
+    await trpc.shortlist.remove.mutate({ meetupId, itemId: first.id })
+    await trpc.venues.add.mutate({ meetupId, venueToken: c!.token })
+    const ids = (await trpc.shortlist.list.query({ meetupId })).items.map((i) => i.id)
+    expect(ids).toHaveLength(5)
+    expect(new Set(ids).size).toBe(ids.length)
+  })
+
+  it("rechecks which places suit everyone when the visitor changes Maya's must-haves", async () => {
+    const trpc = client('planning', newSampleState())
+    const search = () => trpc.venues.search.query({ meetupId, kind: 'restaurant', averageWeight: 0, limit: 40 })
+    const before = (await search()).venues.filter((v) => v.suitsEveryone)
+    expect(before.some((v) => !v.features.includes('Vegan options'))).toBe(true)
+    await trpc.venues.setMyNeeds.mutate({ meetupId, needs: [{ need: 'vegan', strength: 'must' }] })
+    const after = (await search()).venues.filter((v) => v.suitsEveryone)
+    expect(after.every((v) => v.features.includes('Vegan options') && v.features.includes('Wheelchair access'))).toBe(
+      true,
+    )
+  })
+
   it('answers a chat message and keeps it in the history', async () => {
     const state = newSampleState()
     const trpc = client('planning', state)
