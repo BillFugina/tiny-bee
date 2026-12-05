@@ -4,6 +4,7 @@ import { useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router'
 import { z } from 'zod'
 import { agentRedirect, authClient, isAgentSignIn } from '../lib/auth-client'
+import { pageTitle, useDocumentTitle } from '../lib/pageTitle'
 import { useTRPC } from '../lib/trpc'
 
 const credentials = z.object({
@@ -31,6 +32,7 @@ export function SignInPage() {
   const queryClient = useQueryClient()
   const trpc = useTRPC()
   const emailDelivers = useQuery(trpc.email.queryOptions()).data?.delivers
+  useDocumentTitle(pageTitle(mode === 'sign-up' ? 'Create an account' : 'Sign in'))
 
   const form = useForm({
     defaultValues: { name: '', email: '', password: '' },
@@ -94,7 +96,7 @@ export function SignInPage() {
   return (
     <section className="auth">
       <h1>{mode === 'sign-in' ? 'Sign in' : 'Create an account'}</h1>
-      {forAgent ? <p className="muted">Sign in to connect your agent to tiny-bee. You'll approve it next.</p> : null}
+      {forAgent ? <p className="muted">Sign in to connect your agent to Tiny Bee. You'll approve it next.</p> : null}
       <form
         className="card"
         onSubmit={(e) => {

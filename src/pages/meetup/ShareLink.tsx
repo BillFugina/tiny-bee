@@ -28,7 +28,7 @@ export function ShareLink({ title }: { title: string }) {
             navigator
               .share({
                 title,
-                text: `Help me pick a place for "${title}" on tiny-bee. It finds somewhere that's a fair drive for everyone.`,
+                text: `Help me pick a place for "${title}" on Tiny Bee. It finds somewhere that's a fair drive for everyone.`,
                 url,
               })
               .catch(() => {}) // Closing the share sheet rejects; nothing to do.

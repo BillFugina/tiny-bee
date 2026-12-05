@@ -119,7 +119,7 @@ export const plannerTools = {
       const link = `${ctx.origin ?? ''}/m/${ctx.meetupId}`
       return {
         link,
-        inviteMessage: `Help me pick a place for "${meetup.title}" on tiny-bee. It finds somewhere that's a fair drive for everyone. Join here: ${link}`,
+        inviteMessage: `Help me pick a place for "${meetup.title}" on Tiny Bee. It finds somewhere that's a fair drive for everyone. Join here: ${link}`,
         membersSoFar: meetup.members.length,
         whereOnThePage: 'The same link is in the box at the top of the meetup page, with Copy link and Share buttons.',
       }

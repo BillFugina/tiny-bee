@@ -2,6 +2,7 @@ import { useQuery } from '@tanstack/react-query'
 import { useState } from 'react'
 import { Link, useSearchParams } from 'react-router'
 import { agentRedirect, authClient, isAgentSignIn } from '../lib/auth-client'
+import { pageTitle, useDocumentTitle } from '../lib/pageTitle'
 
 /** What each scope an agent can ask for lets it do, in the member's words. */
 const SCOPE_TEXT: Record<string, string> = {
@@ -23,6 +24,7 @@ export function ConsentPage() {
   const scopes = (params.get('scope') ?? '').split(' ').filter((s) => SCOPE_TEXT[s])
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
+  useDocumentTitle(pageTitle('Connect an agent'))
 
   const client = useQuery({
     queryKey: ['oauth-client', clientId],
@@ -42,7 +44,7 @@ export function ConsentPage() {
       <section className="auth">
         <h1>Nothing to approve</h1>
         <p className="muted">
-          This page is where you approve an agent connecting to tiny-bee. <Link to="/">Back to your meetups</Link>
+          This page is where you approve an agent connecting to Tiny Bee. <Link to="/">Back to your meetups</Link>
         </p>
       </section>
     )
@@ -67,7 +69,7 @@ export function ConsentPage() {
 
   return (
     <section className="auth">
-      <h1>Connect an agent to tiny-bee?</h1>
+      <h1>Connect an agent to Tiny Bee?</h1>
       <div className="card">
         {client.isPending ? (
           <p className="muted">Looking up the app…</p>

@@ -162,7 +162,7 @@ export async function handleMcp(request: Request): Promise<Response> {
   } catch (error) {
     console.error('[mcp] request failed:', error)
     return Response.json(
-      { jsonrpc: '2.0', error: { code: -32603, message: 'tiny-bee had a problem on the server.' }, id: null },
+      { jsonrpc: '2.0', error: { code: -32603, message: 'Tiny Bee had a problem on the server.' }, id: null },
       { status: 500 },
     )
   }

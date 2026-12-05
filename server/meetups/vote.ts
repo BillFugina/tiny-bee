@@ -41,6 +41,8 @@ export async function voteStatus(db: Db, meetupId: string, userId: string, now =
     candidates: items.map((item) => ({ id: item.id, label: item.label })),
     canOpen: isOrganizer && state.phase === 'planning' && items.length >= 2,
     canClose: isOrganizer && state.phase === 'voting',
+    /** A decided vote with no winner (nobody voted) can go back to the shortlist. */
+    canReopen: isOrganizer && state.phase === 'decided' && !!result && result.winner === null,
     /** When the group meets, or null until the organizer sets it. */
     when: meetupWhen(state),
     /** The organizer can set or change the time; it's capped so members aren't flooded with updates. */
@@ -172,6 +174,37 @@ export async function closeVotingAsOrganizer(db: Db, meetupId: string, userId: s
   const closed = await closeVoting(db, meetupId)
   if (!closed) throw new TRPCError({ code: 'BAD_REQUEST', message: 'Voting is not open.' })
   return { closed: true }
+}
+
+/**
+ * Sends a vote nobody voted in back to the shortlist, so the organizer can open
+ * a new one. Only a decided vote with no winner reopens: a picked place stands.
+ * The deadline, count and any empty ballots go with it, in one statement.
+ */
+export async function reopenShortlist(db: Db, meetupId: string, userId: string) {
+  await requireOrganizer(db, meetupId, userId)
+  const reopened = await rows(
+    db.execute(sql`
+      with reopened as (
+        update ${meetup}
+        set phase = 'planning', voting_deadline = null, decided_at = null, result = null
+        where id = ${meetupId} and phase = 'decided'
+          and result is not null and result->>'winner' is null
+        returning id
+      ),
+      cleared_ballots as (
+        delete from ${ballot} where meetup_id in (select id from reopened)
+      ),
+      cleared_receipts as (
+        delete from ${ballotReceipt} where meetup_id in (select id from reopened)
+      )
+      select id from reopened
+    `),
+  )
+  if (reopened.length === 0) {
+    throw new TRPCError({ code: 'BAD_REQUEST', message: 'Only a vote that ended with no winner can be reopened.' })
+  }
+  return { reopened: true }
 }
 
 /** Ends voting and stores the count. Safe to call twice; only the first call closes. */

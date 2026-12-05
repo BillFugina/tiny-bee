@@ -494,6 +494,7 @@ export function sampleHandlers(stage: SampleStage, now = new Date()): Handlers {
           candidates: stage === 'planning' ? [] : items.map((i) => ({ id: i.id, label: i.label })),
           canOpen: stage === 'planning',
           canClose: stage === 'voting',
+          canReopen: false,
           when,
           canSetTime: true,
           result: stage === 'decided' ? await result() : null,

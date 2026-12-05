@@ -1,4 +1,4 @@
-import { useQuery } from '@tanstack/react-query'
+import { useMutation, useQuery } from '@tanstack/react-query'
 import type { inferRouterOutputs } from '@trpc/server'
 import { useState } from 'react'
 import type { AppRouter } from '../../../server/routers/index.js'
@@ -7,6 +7,7 @@ import { useIsSample } from '../../lib/sample'
 import { useTRPC } from '../../lib/trpc'
 import { WinnerMap } from './MeetupMaps'
 import { TownCard } from './TownCard'
+import { useInvalidateMeetup } from './useInvalidateMeetup'
 
 type Status = inferRouterOutputs<AppRouter>['vote']['status']
 type Result = NonNullable<Status['result']>
@@ -34,14 +35,16 @@ export function Results({ meetupId }: { meetupId: string }) {
       <div className="results__grid">
         <section className="results__hero" aria-labelledby="results-title">
           <p className="kicker kicker--line">Final results</p>
-          <p className="results__rounds">
-            <span className="results__trophy" aria-hidden="true">
-              <TrophyIcon size={20} />
-            </span>
-            {result.rounds.length === 1
-              ? 'After one round of ranked-choice voting'
-              : `After ${result.rounds.length} rounds of ranked-choice voting`}
-          </p>
+          {result.rounds.length ? (
+            <p className="results__rounds">
+              <span className="results__trophy" aria-hidden="true">
+                <TrophyIcon size={20} />
+              </span>
+              {result.rounds.length === 1
+                ? 'After one round of ranked-choice voting'
+                : `After ${result.rounds.length} rounds of ranked-choice voting`}
+            </p>
+          ) : null}
           <h2 id="results-title" className="results__title">
             {result.winner ? (
               <>
@@ -59,6 +62,7 @@ export function Results({ meetupId }: { meetupId: string }) {
           ) : (
             <p className="muted">Nobody voted, so there was nothing to count.</p>
           )}
+          {result.winner ? null : <NoWinnerNextStep meetupId={meetupId} canReopen={status.data.canReopen} />}
           <dl className="stats">
             <div>
               <dt>Members voting</dt>
@@ -104,6 +108,29 @@ export function Results({ meetupId }: { meetupId: string }) {
         ) : null}
       </div>
       {final ? <Breakdown result={result} /> : null}
+    </div>
+  )
+}
+
+/**
+ * What to do after a vote with no winner. A vote ends without one only when
+ * nobody voted, so there's no top two to vote on again: the organizer puts the
+ * same shortlist back up and opens a new vote when the group is ready.
+ */
+function NoWinnerNextStep({ meetupId, canReopen }: { meetupId: string; canReopen: boolean }) {
+  const trpc = useTRPC()
+  const invalidate = useInvalidateMeetup()
+  const reopen = useMutation(trpc.vote.reopen.mutationOptions({ onSuccess: invalidate }))
+  if (!canReopen) {
+    return <p className="results__next muted">The organizer can reopen the shortlist for a new vote.</p>
+  }
+  return (
+    <div className="results__next">
+      <button type="button" disabled={reopen.isPending} onClick={() => reopen.mutate({ meetupId })}>
+        {reopen.isPending ? 'Reopening…' : 'Reopen the shortlist'}
+      </button>
+      <p className="muted small">The same places stay on it. Open a new vote when everyone's ready.</p>
+      {reopen.error ? <span className="error">{reopen.error.message}</span> : null}
     </div>
   )
 }

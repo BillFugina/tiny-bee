@@ -437,7 +437,7 @@ export async function addVenue(
     throw new TRPCError({ code: 'BAD_REQUEST', message: 'That venue has expired. Search again and add it from there.' })
   }
   const town = towns.get(venue.townId)
-  if (!town) throw new TRPCError({ code: 'BAD_REQUEST', message: 'That venue is in a town tiny-bee no longer lists.' })
+  if (!town) throw new TRPCError({ code: 'BAD_REQUEST', message: 'That venue is in a town Tiny Bee no longer lists.' })
   return insertVenue(db, input.meetupId, userId, venue, townLabel(town), input.note)
 }
 

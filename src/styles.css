@@ -2276,6 +2276,15 @@ button.chip {
   color: var(--accent-text);
   text-shadow: 0 0 28px rgb(245 158 11 / 35%);
 }
+.results__next {
+  display: grid;
+  justify-items: start;
+  gap: 8px;
+}
+.results__next p,
+p.results__next {
+  margin: 0;
+}
 .results__why {
   display: grid;
   gap: 6px;
@@ -2594,6 +2603,14 @@ button.segmented__option--on,
 button.segmented__option--on:hover:not(:disabled) {
   background: var(--accent);
   color: var(--accent-ink);
+}
+/* Big enough to tap on a phone. */
+@media (max-width: 640px) {
+  .segmented__option,
+  button.segmented__option {
+    min-height: 40px;
+    font-size: 0.85rem;
+  }
 }
 .add-own {
   gap: 14px;

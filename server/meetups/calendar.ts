@@ -141,7 +141,7 @@ function eventFor(
 ): CalendarEvent {
   const url = origin ? `${origin}/m/${plan.meetupId}` : null
   const description = [
-    `The group picked ${plan.place.name} on tiny-bee.`,
+    `The group picked ${plan.place.name} on Tiny Bee.`,
     ...(drive ? [drive] : []),
     `Directions: ${directionsUrl(plan.place)}`,
     ...(url ? [`The meetup: ${url}`] : []),
