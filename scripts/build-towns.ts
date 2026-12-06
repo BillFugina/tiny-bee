@@ -4,7 +4,8 @@
  *
  * Keeps every US town the package has, plus towns elsewhere with at least
  * WORLD_MIN_POPULATION people, so the file stays small enough to bundle into
- * the API function. Each row is [id, name, region, country, lat, lng, population],
+ * the API function. Rows in scripts/towns-excluded.ts (misplaced or duplicate
+ * GeoNames entries) are left out. Each row is [id, name, region, country, lat, lng, population],
  * matching TownRow in server/places/directory.ts.
  *
  *   npm run towns:build
@@ -13,6 +14,7 @@ import { writeFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { fileURLToPath } from 'node:url'
 import type { TownRow } from '../server/places/directory.js'
+import { EXCLUDED_TOWNS } from './towns-excluded.js'
 
 type City = {
   cityId: number
@@ -33,6 +35,7 @@ const round = (n: number) => Math.round(n * 1e4) / 1e4 // about 11 m
 
 const rows: TownRow[] = cities
   .filter((c) => !SKIP_FEATURES.has(c.featureCode))
+  .filter((c) => !EXCLUDED_TOWNS.has(c.cityId))
   .filter((c) => c.country === 'US' || c.population >= WORLD_MIN_POPULATION)
   .map((c) => {
     const [lng, lat] = c.loc.coordinates
