@@ -1,6 +1,6 @@
 import { useForm } from '@tanstack/react-form'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import type { ReactNode } from 'react'
+import { useState, type ReactNode } from 'react'
 import { Link, useNavigate } from 'react-router'
 import { createMeetupInput } from '../../shared/schemas'
 import {
@@ -21,13 +21,19 @@ import {
 import { authClient } from '../lib/auth-client'
 import { HOME_TITLE, pageTitle, useDocumentTitle } from '../lib/pageTitle'
 import { describeSaved } from '../lib/savedPrefs'
+import { wasSignedIn } from '../lib/sessionHint'
 import { useTRPC } from '../lib/trpc'
 
 export function HomePage() {
   const { data: session, isPending } = authClient.useSession()
-  useDocumentTitle(isPending ? pageTitle() : session ? pageTitle('Your meetups') : HOME_TITLE)
+  // While the session check runs, a browser that wasn't signed in last time gets
+  // the visitor page at once, matching the prerendered HTML it replaces, so the
+  // buttons never disappear. One that was signed in waits for its meetups.
+  const [expectSession] = useState(wasSignedIn)
+  const waiting = isPending && expectSession
+  useDocumentTitle(waiting ? pageTitle() : session ? pageTitle('Your meetups') : HOME_TITLE)
 
-  if (isPending) return <HomeHero />
+  if (waiting) return <HomeHero lead={DASHBOARD_LEAD} />
   if (session) {
     return (
       <div className="home home--dashboard">
@@ -38,13 +44,7 @@ export function HomePage() {
       </div>
     )
   }
-  return (
-    <div className="home">
-      <HomeHero action={<SignInPrompt />} figure />
-      <HowItWorks />
-      <AgentCallout />
-    </div>
-  )
+  return <SignedOutHome />
 }
 
 const DASHBOARD_LEAD =
