@@ -185,7 +185,8 @@ export function StartForm(props: {
               onChange={(e) => field.handleChange(e.target.valueAsNumber)}
             />
             <span id="start-drive-hint" className="muted small">
-              Tap a length, or drag for anything up to {formatMinutes(DRIVE_LIMIT.max)}.
+              Tap a length, or drag for anything up to {formatMinutes(DRIVE_LIMIT.max)}. The group sees it with your
+              town.
             </span>
             <FieldErrors errors={field.state.meta.errors} />
           </div>

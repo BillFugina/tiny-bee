@@ -82,8 +82,8 @@ export function AgentsPage({ origin = window.location.origin }: { origin?: strin
           <li>Check how voting stands, and cast your ballot once you've approved the exact ranking.</li>
         </ul>
         <p className="muted small">
-          It can't see other members' drive limits or notes, and it can't act in meetups you're not in. You can remove
-          it from your agent's connector settings at any time.
+          It can't see other members' private notes or venue needs, and it can't act in meetups you're not in. You can
+          remove it from your agent's connector settings at any time.
         </p>
       </div>
 

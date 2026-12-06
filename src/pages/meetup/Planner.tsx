@@ -46,7 +46,7 @@ export function Planner({
       <SavedPreferences meetupId={meetupId} />
       <p className="planner__foot">
         <span className="planner__dot" aria-hidden="true" />
-        Only you see this chat. Other members see just your starting town.
+        Only you see this chat. Other members see your starting town and longest drive.
       </p>
     </section>
   )

@@ -18,7 +18,8 @@ works today and what's planned.
   works, with a button that opens sign-up.
 - **Private check-in:** each member chats with a planner agent (Claude) that
   saves their starting town, longest drive and private needs, like a budget or a
-  time they must leave. Other members see only a town.
+  time they must leave. Other members see their town and longest drive, never
+  the chat, notes or needs.
 - **Fair areas:** the towns with the shortest longest drive, with a Favor
   choice (Equal drives, Balanced, Least total driving) that blends in the
   group's average drive. They decide where Tiny Bee looks for venues; the
@@ -277,7 +278,8 @@ browser holds them only while they're on screen. If Google ends the preview,
 Each member's chat and notes are stored under that member and only ever read
 for them. The planner's tools act as that one member in that one meetup: no
 tool input can name another member or meetup. Other members reach the planner
-by name and starting town only (their drive limits and notes never do), and it
+by name and starting town only (their drive limits and notes never do, though
+the meetup page shows every member their town and longest drive), and it
 has no ballot tools at all. It adds to the shortlist only when the member asks.
 Without an `ANTHROPIC_API_KEY` the chat shows as switched off and the rest of
 the app works as before.
