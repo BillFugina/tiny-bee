@@ -3,11 +3,16 @@
  * every town in server/places/towns.json within the server's search reach
  * (the farthest start plus 50 km) of the sample group's midpoint, nearest
  * first. Generated once from that file, so the sample needs no server.
+ *
+ * Names North Carolina has twice in that file (Farmville, Green Level,
+ * Walkertown) are left out. GeoNames has a second copy of each in the wrong
+ * place, such as a Farmville in Chatham County, so the sample once offered a
+ * "Farmville, NC" an hour from Greensboro that anyone from NC would read as
+ * the one near Greenville, two and a half hours away.
  */
 export type SampleTown = readonly [id: string, name: string, lat: number, lng: number]
 
 export const SAMPLE_TOWNS: readonly SampleTown[] = [
-  ['4468990', 'Green Level, NC', 35.7821, -78.9039],
   ['4480285', 'Morrisville, NC', 35.8235, -78.8256],
   ['4459467', 'Cary, NC', 35.7915, -78.7811],
   ['4452808', 'Apex, NC', 35.7327, -78.8503],
@@ -29,7 +34,6 @@ export const SAMPLE_TOWNS: readonly SampleTown[] = [
   ['4452686', 'Angier, NC', 35.5071, -78.7392],
   ['4490533', 'Saxapahaw, NC', 35.9474, -79.322],
   ['4488859', 'Rolesville, NC', 35.9232, -78.4575],
-  ['4465983', 'Farmville, NC', 35.5707, -79.22],
   ['4500320', 'Youngsville, NC', 36.0249, -78.4744],
   ['4478877', 'Mebane, NC', 36.096, -79.267],
   ['4457325', 'Broadway, NC', 35.4579, -79.0531],
@@ -42,7 +46,6 @@ export const SAMPLE_TOWNS: readonly SampleTown[] = [
   ['4458033', 'Buies Creek, NC', 35.4132, -78.7356],
   ['4452878', 'Archer Lodge, NC', 35.694, -78.3756],
   ['4470274', 'Haw River, NC', 36.0915, -79.3642],
-  ['4468989', 'Green Level, NC', 36.121, -79.3442],
   ['4468525', 'Graham, NC', 36.069, -79.4006],
   ['4461169', 'Coats, NC', 35.4079, -78.672],
   ['4500324', 'Zebulon, NC', 35.8243, -78.3147],
@@ -58,7 +61,6 @@ export const SAMPLE_TOWNS: readonly SampleTown[] = [
   ['4475785', 'Liberty, NC', 35.8535, -79.5717],
   ['4466988', 'Four Oaks, NC', 35.4449, -78.4269],
   ['4489200', 'Roxboro, NC', 36.3938, -78.9828],
-  ['4497374', 'Walkertown, NC', 35.2857, -78.8136],
   ['4492168', 'Smithfield, NC', 35.5085, -78.3394],
   ['4465285', 'Elon, NC', 36.1029, -79.5067],
   ['4490778', 'Selma, NC', 35.5366, -78.2844],
@@ -141,10 +143,8 @@ export const SAMPLE_TOWNS: readonly SampleTown[] = [
   ['4487421', 'Red Springs, NC', 34.8152, -79.1831],
   ['4492329', 'Snow Hill, NC', 35.4516, -77.6811],
   ['4497643', 'Warsaw, NC', 34.9993, -78.0911],
-  ['4497373', 'Walkertown, NC', 36.1754, -80.1531],
   ['4479220', 'Midway, NC', 35.9535, -80.2181],
   ['4453351', 'Badin, NC', 35.406, -80.1167],
-  ['4465984', 'Farmville, NC', 35.5954, -77.5852],
   ['4480497', 'Mount Gilead, NC', 35.2149, -80.0023],
   ['4475773', 'Lexington, NC', 35.824, -80.2534],
   ['4494513', 'Tarboro, NC', 35.8968, -77.5358],
