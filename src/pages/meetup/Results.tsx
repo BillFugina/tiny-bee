@@ -2,18 +2,24 @@ import { useMutation, useQuery } from '@tanstack/react-query'
 import type { inferRouterOutputs } from '@trpc/server'
 import { useState } from 'react'
 import type { AppRouter } from '../../../server/routers/index.js'
-import { CrownIcon, MapPinIcon, TrophyIcon } from '../../components/icons'
+import { directionsUrl } from '../../../shared/ics.js'
+import { CheckIcon, CrownIcon, MapPinIcon, NavigationIcon, TrophyIcon } from '../../components/icons'
 import { useIsSample } from '../../lib/sample'
 import { useTRPC } from '../../lib/trpc'
 import { explainRound, isTieBreak, whyItWon } from './explainResult'
+import { describeWhen, MeetupTime } from './MeetupTime'
 import { WinnerMap } from './MeetupMaps'
 import { TownCard } from './TownCard'
 import { useInvalidateMeetup } from './useInvalidateMeetup'
 
 type Status = inferRouterOutputs<AppRouter>['vote']['status']
 type Result = NonNullable<Status['result']>
+type ShortlistItem = inferRouterOutputs<AppRouter>['shortlist']['list']['items'][number]
 
-/** The decided screen: the winner, why it won, and the round-by-round count. */
+/**
+ * The decided screen: the winner, why it won, and what to do next (directions,
+ * the time and a calendar invite, details to pass on), then the round-by-round count.
+ */
 export function Results({ meetupId }: { meetupId: string }) {
   const trpc = useTRPC()
   const status = useQuery(trpc.vote.status.queryOptions({ meetupId }))
@@ -105,10 +111,13 @@ export function Results({ meetupId }: { meetupId: string }) {
                 </header>
               </article>
             )}
+            {winnerItem ? <SpotActions meetupId={meetupId} item={winnerItem} when={status.data.when} /> : null}
+            <MeetupTime meetupId={meetupId} />
             {winnerItem ? <WinnerMap item={winnerItem} /> : null}
           </section>
         ) : null}
       </div>
+      {result.winner ? null : <MeetupTime meetupId={meetupId} />}
       {final ? <Breakdown result={result} /> : null}
     </div>
   )
@@ -137,28 +146,75 @@ function NoWinnerNextStep({ meetupId, canReopen }: { meetupId: string; canReopen
   )
 }
 
-type Venue = NonNullable<inferRouterOutputs<AppRouter>['shortlist']['list']['items'][number]['venue']>
-
-/** The winning venue with everyone's drive to it, its address and a map link. */
-function VenueWinner({ meetupId, itemId, venue }: { meetupId: string; itemId: string; venue: Venue }) {
+/**
+ * The next steps for the winning place: directions there, and the plan as text
+ * to paste into a group chat. The sample's places are made up, so its
+ * directions go to the town instead, and it says so.
+ */
+function SpotActions({ meetupId, item, when }: { meetupId: string; item: ShortlistItem; when: Status['when'] }) {
   const trpc = useTRPC()
-  // The sample's places are made up, so a map link would point at nothing.
   const isSample = useIsSample()
-  const times = useQuery(trpc.venues.shortlistTimes.queryOptions({ meetupId }))
-  const area = times.data?.items.find((i) => i.id === itemId)
-  const map = `https://www.openstreetmap.org/?mlat=${venue.lat}&mlon=${venue.lng}#map=17/${venue.lat}/${venue.lng}`
-  const details = (
-    <div className="venue-details">
-      {venue.address ? <p className="venue-details__address">{venue.address}</p> : null}
-      {isSample ? null : (
-        <p>
-          <a href={map} target="_blank" rel="noreferrer">
-            See it on the map
-          </a>
-        </p>
+  const meetup = useQuery(trpc.meetups.get.queryOptions({ meetupId }))
+  const [copy, setCopy] = useState<'idle' | 'copied' | 'failed'>('idle')
+  const venue = item.venue
+  const name = venue?.name ?? item.label
+  const where = venue ? [venue.name, venue.address ?? venue.town].filter(Boolean).join(', ') : item.label
+  const directions = isSample
+    ? `https://www.google.com/maps/dir/?${new URLSearchParams({ api: '1', destination: venue?.town ?? item.label })}`
+    : directionsUrl(item)
+  const lines = [
+    meetup.data?.title,
+    where,
+    when ? describeWhen(when) : null,
+    isSample ? null : `Directions: ${directions}`,
+    isSample ? null : `The meetup: ${window.location.origin}/m/${meetupId}`,
+  ]
+  const details = lines.filter(Boolean).join('\n')
+
+  const copyDetails = async () => {
+    try {
+      await navigator.clipboard.writeText(details)
+      setCopy('copied')
+      setTimeout(() => setCopy('idle'), 2000)
+    } catch {
+      setCopy('failed')
+    }
+  }
+
+  return (
+    <div className="spot-actions">
+      <div className="row wrap">
+        <a className="button" href={directions} target="_blank" rel="noreferrer">
+          <NavigationIcon size={16} />
+          Directions
+        </a>
+        <button type="button" className="ghost-button" onClick={copyDetails}>
+          {copy === 'copied' ? <CheckIcon size={16} /> : null}
+          {copy === 'copied' ? 'Copied' : 'Copy details'}
+        </button>
+      </div>
+      {isSample ? (
+        <p className="muted small">{name} is made up, so directions go to the town.</p>
+      ) : (
+        <p className="muted small">Copy details gives you the place, time and directions to paste anywhere.</p>
       )}
+      {copy === 'failed' ? <p className="error small">This browser didn't allow copying.</p> : null}
     </div>
   )
+}
+
+type Venue = NonNullable<ShortlistItem['venue']>
+
+/** The winning venue with everyone's drive to it and its address. */
+function VenueWinner({ meetupId, itemId, venue }: { meetupId: string; itemId: string; venue: Venue }) {
+  const trpc = useTRPC()
+  const times = useQuery(trpc.venues.shortlistTimes.queryOptions({ meetupId }))
+  const area = times.data?.items.find((i) => i.id === itemId)
+  const details = venue.address ? (
+    <div className="venue-details">
+      <p className="venue-details__address">{venue.address}</p>
+    </div>
+  ) : null
   const subtitle = [venue.category, venue.town].filter(Boolean).join(' · ')
   if (!area) {
     return (

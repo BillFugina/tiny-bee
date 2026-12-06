@@ -75,9 +75,10 @@ export function StatusBand(props: {
               Voting closes {closesAt.format(deadline)}
             </span>
           ) : null}
+          {/* Once the place is picked, inviting is no longer the main thing to do. */}
           <button
             type="button"
-            className="button button--invite"
+            className={props.stage === 'decided' ? 'ghost-button' : 'button button--invite'}
             aria-expanded={props.inviteOpen}
             aria-controls="invite-panel"
             onClick={props.onToggleInvite}

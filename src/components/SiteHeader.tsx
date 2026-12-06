@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react'
+import type { ActiveMeetup } from '../lib/activeMeetup'
 import { toggleTheme, useTheme } from '../lib/theme'
 import { LogoIcon, MoonIcon, SunIcon } from './icons'
 
@@ -9,7 +10,7 @@ import { LogoIcon, MoonIcon, SunIcon } from './icons'
  */
 export function SiteHeader(props: {
   brand: (content: ReactNode) => ReactNode
-  activeMeetup?: string | null
+  activeMeetup?: ActiveMeetup | null
   children: ReactNode
 }) {
   return (
@@ -25,8 +26,10 @@ export function SiteHeader(props: {
         )}
         {props.activeMeetup ? (
           <p className="site-header__active">
-            <span className="site-header__active-label">Active meetup</span>
-            <span className="site-header__active-title">{props.activeMeetup}</span>
+            <span className="site-header__active-label">
+              {props.activeMeetup.decided ? 'Decided meetup' : 'Active meetup'}
+            </span>
+            <span className="site-header__active-title">{props.activeMeetup.title}</span>
           </p>
         ) : null}
         <nav className="site-header__nav" aria-label="Account">

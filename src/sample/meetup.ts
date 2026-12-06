@@ -23,6 +23,7 @@ import {
   type VenueKind,
   type VenueNeed,
 } from '../../shared/schemas.js'
+import { buildIcs, googleCalendarUrl, type CalendarEvent } from '../../shared/ics.js'
 import { SAMPLE_TOWNS } from './towns.js'
 
 type Outputs = inferRouterOutputs<AppRouter>
@@ -515,7 +516,30 @@ export function sampleHandlers(stage: SampleStage, now = new Date(), state: Samp
     },
     checkin: { history: () => ({ enabled: true, messages: [...MESSAGES, ...state.chat] }) },
     profile: { forMeetup: () => ({ saved: null, matchesSaved: false, canSave: false }) },
-    calendar: { mine: () => null },
+    calendar: {
+      // Maya's own calendar file, as a real member gets once the place and time are set. The place is made up.
+      mine: async () => {
+        if (stage !== 'decided') return null
+        const won = (await result()).winner
+        const item = won ? (await shortlistItems()).find((i) => i.id === won.id) : undefined
+        if (!item) return null
+        const when = state.when ?? defaultWhen
+        const name = item.venue?.name ?? item.label
+        const event: CalendarEvent = {
+          uid: `meetup-${SAMPLE_MEETUP_ID}@tiny-bee`,
+          sequence: 0,
+          start: when.startsAt,
+          end: new Date(when.startsAt.getTime() + when.durationMinutes * 60_000),
+          summary: SAMPLE_TITLE,
+          location: item.venue ? [name, item.venue.address ?? item.venue.town].filter(Boolean).join(', ') : item.label,
+          description: `The group picked ${name} on Tiny Bee. This is a sample meetup, so the place is made up.`,
+          url: null,
+          geo: null,
+          stamp: now,
+        }
+        return { ics: buildIcs(event), filename: 'sample-meetup.ics', googleUrl: googleCalendarUrl(event) }
+      },
+    },
     invites: { available: () => ({ available: false }), list: () => [] },
     maps: { config: () => null },
     live: { token: () => null },

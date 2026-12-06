@@ -7,7 +7,7 @@ import {
   googleCalendarUrl,
   icsTime,
   type CalendarEvent,
-} from '../server/calendar/ics.js'
+} from '../shared/ics.js'
 import { resendEmail } from '../server/email/email.js'
 import { calendarInviteEmail } from '../server/email/messages.js'
 import { formatWhen } from '../server/meetups/calendar.js'
