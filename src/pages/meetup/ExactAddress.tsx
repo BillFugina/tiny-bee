@@ -67,7 +67,7 @@ export function ExactAddress({ meetupId }: { meetupId: string }) {
           <CarIcon size={16} />
         </span>
         <span className="start-summary__text">
-          Drive times start from your exact address. Other members still see only your town.
+          Drive times start from your exact address. Other members still see your town, never your address.
           {clear.error ? <span className="error"> {clear.error.message}</span> : null}
         </span>
         <button type="button" className="link" disabled={clear.isPending} onClick={() => clear.mutate({ meetupId })}>
