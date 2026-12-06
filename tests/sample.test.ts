@@ -14,6 +14,7 @@ import {
   type SampleStage,
   type SampleState,
 } from '../src/sample/meetup.js'
+import { SAMPLE_TOWNS } from '../src/sample/towns.js'
 
 const STAGES: SampleStage[] = ['planning', 'voting', 'decided']
 const WEIGHTS = FAVOR_CHOICES.map((c) => c.weight)
@@ -188,6 +189,21 @@ describe('sample meetup', () => {
     expect(decided.turnout.voted).toBe(3)
     expect(decided.when?.startsAt).toEqual(startsAt)
     expect(decided.result?.winner).not.toBeNull()
+  })
+
+  it('offers only towns whose name North Carolina has once, where they really are', () => {
+    // Rows are [id, name, region, country, lat, lng, population].
+    const rows = JSON.parse(readFileSync('server/places/towns.json', 'utf8')) as [
+      number,
+      string,
+      string,
+      ...unknown[],
+    ][]
+    const ncCount = new Map<string, number>()
+    for (const [, name, region] of rows) if (region === 'NC') ncCount.set(name, (ncCount.get(name) ?? 0) + 1)
+    const ambiguous = SAMPLE_TOWNS.filter(([, name]) => ncCount.get(name.replace(/, NC$/, '')) !== 1)
+    expect(ambiguous.map(([, name]) => name)).toEqual([])
+    expect(new Set(SAMPLE_TOWNS.map(([, name]) => name)).size).toBe(SAMPLE_TOWNS.length)
   })
 
   it('finds fair towns, and the Favor choice changes their order', async () => {
