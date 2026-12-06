@@ -2324,6 +2324,14 @@ p.results__next {
   border-radius: calc(var(--radius-lg) + 4px);
   background: var(--surface-tint);
 }
+/* The next steps under the winning place: directions and details to pass on. */
+.spot-actions {
+  display: grid;
+  gap: 8px;
+}
+.spot-actions p {
+  margin: 0;
+}
 .results__spot-head h3 {
   display: inline-flex;
   align-items: center;

@@ -241,11 +241,26 @@ describe('sample meetup', () => {
     expect(shortlist.items.map((i) => i.label)).toContain(decided.result!.winner!.label)
   })
 
+  it('offers a calendar file for the made-up winner once decided, with no directions', async () => {
+    expect(await client('planning').calendar.mine.query({ meetupId })).toBeNull()
+    expect(await client('voting').calendar.mine.query({ meetupId })).toBeNull()
+    const trpc = client('decided')
+    const status = await trpc.vote.status.query({ meetupId })
+    const winner = (await trpc.shortlist.list.query({ meetupId })).items.find((i) => i.id === status.result!.winner!.id)
+    const mine = await trpc.calendar.mine.query({ meetupId })
+    expect(mine?.ics).toContain('BEGIN:VEVENT')
+    expect(mine?.ics).toContain('SUMMARY:Saturday lunch (sample)')
+    expect(mine?.ics.replace(/\r\n /g, '')).toContain(winner!.venue!.name)
+    expect(mine?.ics).not.toMatch(/GEO:|URL:|maps/)
+    expect(mine?.googleUrl).toMatch(/^https:\/\/calendar\.google\.com\//)
+  })
+
   it('holds no email address, phone number or link', async () => {
     for (const stage of STAGES) {
       const handlers = sampleHandlers(stage)
       const outputs: unknown[] = []
-      for (const path of readsInMeetupPage()) {
+      // The calendar file is the app's own, not sample data; its test is below.
+      for (const path of readsInMeetupPage().filter((p) => p !== 'calendar.mine')) {
         const handler = findHandler(handlers, path)
         if (!handler) continue
         const input = { meetupId, averageWeight: 0, kind: 'restaurant', limit: 40, q: 'ra', token: 'x' }

@@ -164,7 +164,7 @@ export function MemberView({ meetupId }: { meetupId: string }) {
   const trpc = useTRPC()
   const meetup = useQuery(trpc.meetups.get.queryOptions({ meetupId }))
   useLiveMeetup(meetupId)
-  useActiveMeetupTitle(meetup.data?.title ?? '')
+  useActiveMeetupTitle(meetup.data?.title ?? '', meetup.data?.phase === 'decided')
   useDocumentTitle(pageTitle(meetup.data?.title))
   const [inviteOpen, setInviteOpen] = useState(false)
   const [params, setParams] = useSearchParams()
@@ -294,8 +294,8 @@ export function MemberView({ meetupId }: { meetupId: string }) {
     body = (
       <>
         {phase === 'voting' && me ? <Vote meetupId={meetupId} userId={me.userId} /> : null}
-        {phase === 'decided' ? <Results meetupId={meetupId} /> : null}
-        <MeetupTime meetupId={meetupId} />
+        {/* Once decided, the results show when you meet beside the winning place. */}
+        {phase === 'decided' ? <Results meetupId={meetupId} /> : <MeetupTime meetupId={meetupId} />}
         <MoreTools planner={planner} meetupId={meetupId} />
       </>
     )

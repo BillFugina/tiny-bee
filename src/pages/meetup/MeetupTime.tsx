@@ -5,6 +5,7 @@ import { DEFAULT_MEETUP_MINUTES, MEETUP_LENGTHS } from '../../../shared/schemas'
 import { fromWallClock, wallClock } from '../../../shared/zonedTime'
 import type { AppRouter } from '../../../server/routers/index.js'
 import { CalendarIcon, ClockIcon } from '../../components/icons'
+import { useIsSample } from '../../lib/sample'
 import { useTRPC } from '../../lib/trpc'
 import { useInvalidateMeetup } from './useInvalidateMeetup'
 
@@ -39,7 +40,7 @@ export function MeetupTime({ meetupId }: { meetupId: string }) {
           </button>
         ) : null}
       </div>
-      {s.when && !editing ? <p className="when-card__time">{describe(s.when)}</p> : null}
+      {s.when && !editing ? <p className="when-card__time">{describeWhen(s.when)}</p> : null}
       {s.canSetTime && (editing || !s.when) ? (
         <TimeForm
           meetupId={meetupId}
@@ -160,8 +161,10 @@ function TimeForm(props: {
 /** The member's own .ics file to download, and a Google Calendar link. */
 function AddToCalendar({ meetupId }: { meetupId: string }) {
   const trpc = useTRPC()
+  const isSample = useIsSample()
   const calendar = useQuery(trpc.calendar.mine.queryOptions({ meetupId }))
-  const email = useQuery(trpc.email.queryOptions())
+  // The sample can't email anyone, so it doesn't ask.
+  const email = useQuery(trpc.email.queryOptions(undefined, { enabled: !isSample }))
   if (!calendar.data) return calendar.error ? <p className="error">{calendar.error.message}</p> : null
   const { ics, filename, googleUrl } = calendar.data
 
@@ -186,7 +189,11 @@ function AddToCalendar({ meetupId }: { meetupId: string }) {
           Google Calendar
         </a>
       </div>
-      {email.data?.delivers ? (
+      {isSample ? (
+        <p className="muted small">
+          In your own meetup, every member is also emailed the invite, with their own drive and directions.
+        </p>
+      ) : email.data?.delivers ? (
         <p className="muted small">Every member is also emailed the invite, with their own drive and directions.</p>
       ) : null}
     </div>
@@ -194,7 +201,7 @@ function AddToCalendar({ meetupId }: { meetupId: string }) {
 }
 
 /** "Saturday, Dec 5, 7:00 PM – 9:00 PM EST", in the meetup's own zone. */
-function describe(when: When): string {
+export function describeWhen(when: When): string {
   const start = new Date(when.startsAt)
   const end = new Date(start.getTime() + when.durationMinutes * 60_000)
   const day = new Intl.DateTimeFormat(undefined, {
