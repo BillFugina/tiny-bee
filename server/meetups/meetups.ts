@@ -234,12 +234,19 @@ export async function setMyExactStart(db: Db, input: { meetupId: string; lat: nu
 export async function setMyExactAddress(
   db: Db,
   search: AddressSearch | null | undefined,
+  allow: (userId: string) => boolean,
   input: { meetupId: string; address: string },
   userId: string,
 ) {
   const { town } = await requireMyStart(db, input.meetupId, userId)
   if (!search) {
     throw new TRPCError({ code: 'PRECONDITION_FAILED', message: "Address search isn't switched on for this app." })
+  }
+  if (!allow(userId)) {
+    throw new TRPCError({
+      code: 'TOO_MANY_REQUESTS',
+      message: 'Too many lookups at once. Wait a moment and try again.',
+    })
   }
   let found: Awaited<ReturnType<AddressSearch['suggest']>>
   try {

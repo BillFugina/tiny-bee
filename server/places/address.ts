@@ -171,3 +171,10 @@ export function rateLimiter({
     },
   }
 }
+
+/**
+ * The one per-member cap on address lookups, shared by the page's search box
+ * and the planner and agent tools, so no path is an uncapped way around it.
+ * A debounced search box stays well under it.
+ */
+export const addressLookups = rateLimiter({ limit: 30, windowMs: 60_000 })

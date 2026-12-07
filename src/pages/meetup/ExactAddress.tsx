@@ -133,7 +133,16 @@ export function ExactAddress({ meetupId }: { meetupId: string }) {
         {suggestions.error ? (
           <span className="error">
             {suggestions.error.message}{' '}
-            <button type="button" className="link" onClick={() => void suggestions.refetch()}>
+            <button
+              type="button"
+              className="link"
+              // Keep focus in the address box, so its blur doesn't hide the matches the retry brings back.
+              onMouseDown={(e) => e.preventDefault()}
+              onClick={() => {
+                setShowSuggestions(true)
+                void suggestions.refetch()
+              }}
+            >
               Try again
             </button>
           </span>

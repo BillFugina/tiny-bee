@@ -49,6 +49,8 @@ describe.skipIf(!url)('changing an exact address on a meetup already joined', ()
   })
   const org = newUser('Organizer')
   const ben = newUser('Ben')
+  // Lookups are capped per member, so the cap test starts from a member who hasn't looked anything up.
+  const pat = newUser('Pat')
   const as = (u: SessionUser) => createCaller({ db, user: u, towns })
 
   async function meetupWithStart() {
@@ -68,11 +70,11 @@ describe.skipIf(!url)('changing an exact address on a meetup already joined', ()
   }
 
   beforeAll(async () => {
-    await db.insert(user).values([org, ben].map(({ id, email, name }) => ({ id, email, name })))
+    await db.insert(user).values([org, ben, pat].map(({ id, email, name }) => ({ id, email, name })))
   })
 
   afterAll(async () => {
-    await db.delete(user).where(inArray(user.id, [org.id, ben.id]))
+    await db.delete(user).where(inArray(user.id, [org.id, ben.id, pat.id]))
   })
 
   it('lets the planner save an address with a unit number, then change and remove it', async () => {
@@ -148,6 +150,20 @@ describe.skipIf(!url)('changing an exact address on a meetup already joined', ()
     )
     expect(noTown).toEqual({ content: 'Set your starting town first.', isError: true })
     expect(await exactOf(meetupId, org)).toEqual({ lat: null, lng: null })
+  })
+
+  it("shares the page's lookup cap, so the tool isn't a way around it", async () => {
+    const { id: meetupId } = await as(pat).meetups.create({ title: 'Lunch' })
+    await as(pat).meetups.setMyStart({ meetupId, townId: 1, maxMinutes: 45 })
+    const { search, asked } = fakeSearch([{ label: '1 Main St, Westford, NC', lat: 35.0, lng: -80.0 }])
+    const ctx = { db, towns, meetupId, userId: pat.id, addressSearch: search }
+    const outcomes = []
+    for (let i = 0; i < 31; i++) {
+      outcomes.push(await runPlannerTool(ctx, 'set_my_exact_address', { address: '1 Main St, Westford' }))
+    }
+    expect(outcomes.slice(0, 30).every((o) => !o.isError)).toBe(true)
+    expect(outcomes[30]).toEqual({ content: 'Too many lookups at once. Wait a moment and try again.', isError: true })
+    expect(asked).toHaveLength(30)
   })
 
   it('lets the page replace an exact address that is already saved', async () => {

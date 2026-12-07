@@ -21,7 +21,7 @@ import { applyProfileToMeetup, profileForMeetup, saveProfileFromMeetup } from '.
 import { viewShortlist } from '../meetups/shortlist.js'
 import { addOwnVenue, addVenue, findVenue, searchVenues } from '../meetups/venues.js'
 import { voteStatus } from '../meetups/vote.js'
-import type { AddressSearch } from '../places/address.js'
+import { addressLookups, type AddressSearch } from '../places/address.js'
 import { configuredAddressSearch } from '../places/configuredAddress.js'
 import type { VenueTools } from '../places/configuredVenues.js'
 import { townLabel, type TownDirectory } from '../places/directory.js'
@@ -166,7 +166,13 @@ export const plannerTools = {
         .describe('The address as the member gave it, like "100 Main St #4, Chapel Hill, NC"'),
     }),
     run: (ctx, { address }) =>
-      setMyExactAddress(ctx.db, addressSearchFor(ctx), { meetupId: ctx.meetupId, address }, ctx.userId),
+      setMyExactAddress(
+        ctx.db,
+        addressSearchFor(ctx),
+        (id) => addressLookups.take(id),
+        { meetupId: ctx.meetupId, address },
+        ctx.userId,
+      ),
   }),
 
   clear_my_exact_address: tool({
