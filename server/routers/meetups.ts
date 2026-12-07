@@ -11,7 +11,7 @@ import {
   setMyStart,
   suggestAddresses,
 } from '../meetups/meetups.js'
-import { rateLimiter } from '../places/address.js'
+import { addressLookups } from '../places/address.js'
 import {
   addressSearchInput,
   createMeetupInput,
@@ -21,9 +21,6 @@ import {
   setStartInput,
 } from '../../shared/schemas.js'
 import { meetupChangeProcedure, protectedProcedure, publicProcedure, router } from '../trpc.js'
-
-/** Each lookup costs a Geoapify credit; a debounced search box stays well under this. */
-const addressLookups = rateLimiter({ limit: 30, windowMs: 60_000 })
 
 export const meetupsRouter = router({
   create: protectedProcedure

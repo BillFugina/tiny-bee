@@ -179,9 +179,22 @@ are limited to 60 km around their town. The browser waits for three characters
 and a short pause before each lookup, and each member is held to 30 lookups a
 minute, since every lookup costs 1 of the same 3,000 daily credits.
 
+Apartment, unit and suite numbers ("#109", "Apt 4B") are dropped before the
+lookup, since map data doesn't have them and a 100 m point doesn't need them.
+When autocomplete finds nothing for what looks like a whole address, the server
+tries Geoapify's plain geocoding search with the same 60 km limit, and a lookup
+that times out is tried once more, so one lookup can cost a few credits. A saved
+address can be changed or removed from the same spot.
+
+Members can also give the planner their address in the check-in chat (or an
+agent over MCP): `set_my_exact_address` looks it up the same way, saves the best
+match near their town and tells them which address it matched, and
+`clear_my_exact_address` removes it. The point is saved the same way, but what
+they type in the chat stays in their private check-in history.
+
 Only the picked point is saved, rounded to 3 decimals (about 100 m), in
-`meetup_member.exact_lat` and `exact_lng`. The address text is never stored.
-Other members, the meetup page and the planner see only the town. The exact
+`meetup_member.exact_lat` and `exact_lng`. The address text is never stored
+with it. Other members, the meetup page and the planner see only the town. The exact
 point is used only as the member's origin for real drive times: the midpoint and
 the towns considered still come from everyone's town, so the midpoint can't be
 worked back to anyone's home, and when the page falls back to straight-line

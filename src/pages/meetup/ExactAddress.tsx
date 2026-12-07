@@ -60,7 +60,7 @@ export function ExactAddress({ meetupId }: { meetupId: string }) {
 
   if (!meetup.data?.addressSearch) return null
 
-  if (meetup.data.myExactStart) {
+  if (meetup.data.myExactStart && !open) {
     return (
       <div className="start-summary exact-address">
         <span className="start-summary__icon" aria-hidden="true">
@@ -70,6 +70,9 @@ export function ExactAddress({ meetupId }: { meetupId: string }) {
           Drive times start from your exact address. Other members still see your town, never your address.
           {clear.error ? <span className="error"> {clear.error.message}</span> : null}
         </span>
+        <button type="button" className="link" disabled={clear.isPending} onClick={() => setOpen(true)}>
+          Change
+        </button>
         <button type="button" className="link" disabled={clear.isPending} onClick={() => clear.mutate({ meetupId })}>
           {clear.isPending ? 'Removing…' : 'Remove'}
         </button>
@@ -92,7 +95,7 @@ export function ExactAddress({ meetupId }: { meetupId: string }) {
     <div className="start-form exact-address">
       <div className="autocomplete">
         <label className="field-label" htmlFor="exact-address">
-          Your exact address
+          {meetup.data.myExactStart ? 'Your new exact address' : 'Your exact address'}
         </label>
         <div className="search-field">
           <MapPinIcon size={18} />
@@ -123,9 +126,27 @@ export function ExactAddress({ meetupId }: { meetupId: string }) {
           </ul>
         ) : null}
         {current && suggestions.data?.length === 0 ? (
-          <span className="muted small">No addresses match near your town.</span>
+          <span className="muted small">
+            No addresses match near your town. Check the street name, or add the town after a comma.
+          </span>
         ) : null}
-        {suggestions.error ? <span className="error">{suggestions.error.message}</span> : null}
+        {suggestions.error ? (
+          <span className="error">
+            {suggestions.error.message}{' '}
+            <button
+              type="button"
+              className="link"
+              // Keep focus in the address box, so its blur doesn't hide the matches the retry brings back.
+              onMouseDown={(e) => e.preventDefault()}
+              onClick={() => {
+                setShowSuggestions(true)
+                void suggestions.refetch()
+              }}
+            >
+              Try again
+            </button>
+          </span>
+        ) : null}
         {save.error ? <span className="error">{save.error.message}</span> : null}
       </div>
       <p className="muted small">

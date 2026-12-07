@@ -15,12 +15,13 @@ import {
 import type { TravelTimeProvider } from '../../domain/index.js'
 import type { Db } from '../db/client.js'
 import { memberConstraint } from '../db/schema.js'
-import { fairAreas, getMeetup, setMyStart } from '../meetups/meetups.js'
+import { clearMyExactStart, fairAreas, getMeetup, setMyExactAddress, setMyStart } from '../meetups/meetups.js'
 import { myVenueNeeds, setMyVenueNeeds } from '../meetups/needs.js'
 import { applyProfileToMeetup, profileForMeetup, saveProfileFromMeetup } from '../meetups/profile.js'
 import { viewShortlist } from '../meetups/shortlist.js'
 import { addOwnVenue, addVenue, findVenue, searchVenues } from '../meetups/venues.js'
 import { voteStatus } from '../meetups/vote.js'
+import { addressLookups, type AddressSearch } from '../places/address.js'
 import { configuredAddressSearch } from '../places/configuredAddress.js'
 import type { VenueTools } from '../places/configuredVenues.js'
 import { townLabel, type TownDirectory } from '../places/directory.js'
@@ -41,6 +42,8 @@ export interface ToolContext {
   travelTimes?: TravelTimeProvider | null
   /** Whether the exact-address option is on; absent reads it from the env. */
   exactAddressOffered?: boolean
+  /** Address lookup for an exact start; absent reads it from the env, null switches it off. */
+  addressSearch?: AddressSearch | null
   /** Venue search and the key for its tokens, or null when switched off. */
   venues?: VenueTools | null
 }
@@ -69,6 +72,11 @@ export function listConstraints(db: Db, meetupId: string, userId: string) {
     .orderBy(asc(memberConstraint.createdAt), asc(memberConstraint.id))
 }
 
+/** The context's address lookup, or the env's when the context doesn't say. */
+function addressSearchFor(ctx: ToolContext): AddressSearch | null {
+  return ctx.addressSearch === undefined ? configuredAddressSearch() : ctx.addressSearch
+}
+
 export const plannerTools = {
   get_meetup: tool({
     description:
@@ -88,7 +96,7 @@ export const plannerTools = {
           maxMinutes: me.maxMinutes,
           // Only whether the option is on and used; the point itself never reaches the model.
           exactAddress: {
-            offered: ctx.exactAddressOffered ?? configuredAddressSearch() !== null,
+            offered: ctx.exactAddressOffered ?? addressSearchFor(ctx) !== null,
             saved: meetup.myExactStart,
           },
           privateNotes: await listConstraints(ctx.db, ctx.meetupId, ctx.userId),
@@ -144,6 +152,34 @@ export const plannerTools = {
       maxMinutes: z.number().int().min(DRIVE_LIMIT.min).max(DRIVE_LIMIT.max).describe('Longest drive, in minutes'),
     }),
     run: (ctx, input) => setMyStart(ctx.db, ctx.towns, { meetupId: ctx.meetupId, ...input }, ctx.userId),
+  }),
+
+  set_my_exact_address: tool({
+    description:
+      'Save the street address this member gave you as the exact start for their drive times in this meetup, replacing any earlier one. Needs a starting town first; the address must be within about 60 km of it. A unit or apartment number is fine and is ignored. Only a point within about 100 m is kept, never the address, and no one else sees it. Returns the address it matched, to check with the member. Only with an address the member gave you for this.',
+    input: z.strictObject({
+      address: z
+        .string()
+        .trim()
+        .min(5)
+        .max(200)
+        .describe('The address as the member gave it, like "100 Main St #4, Chapel Hill, NC"'),
+    }),
+    run: (ctx, { address }) =>
+      setMyExactAddress(
+        ctx.db,
+        addressSearchFor(ctx),
+        (id) => addressLookups.take(id),
+        { meetupId: ctx.meetupId, address },
+        ctx.userId,
+      ),
+  }),
+
+  clear_my_exact_address: tool({
+    description:
+      "Remove this member's exact address from this meetup, so their drive times start from their town again. Only when the member asked for it.",
+    input: noInput,
+    run: (ctx) => clearMyExactStart(ctx.db, ctx.meetupId, ctx.userId),
   }),
 
   save_my_preferences: tool({
