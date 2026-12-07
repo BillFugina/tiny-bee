@@ -226,6 +226,41 @@ export async function setMyExactStart(db: Db, input: { meetupId: string; lat: nu
   return { exactStart: true }
 }
 
+/**
+ * Looks up a typed address near the caller's town and saves the best match as
+ * their exact start, for the planner and agents. Only the rounded point is
+ * kept; the matched label goes back so the member can check it was the right place.
+ */
+export async function setMyExactAddress(
+  db: Db,
+  search: AddressSearch | null | undefined,
+  input: { meetupId: string; address: string },
+  userId: string,
+) {
+  const { town } = await requireMyStart(db, input.meetupId, userId)
+  if (!search) {
+    throw new TRPCError({ code: 'PRECONDITION_FAILED', message: "Address search isn't switched on for this app." })
+  }
+  let found: Awaited<ReturnType<AddressSearch['suggest']>>
+  try {
+    found = await search.suggest(input.address, town)
+  } catch (error) {
+    console.error('[address] lookup failed:', error)
+    throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR', message: "Address search isn't working right now." })
+  }
+  const best = found.find((s) => distanceKm(town, s) <= EXACT_START_RADIUS_KM)
+  if (!best) {
+    throw new TRPCError({
+      code: 'NOT_FOUND',
+      message: found.length
+        ? 'That address is far from your starting town. Change your town first.'
+        : 'No address matches that near your starting town.',
+    })
+  }
+  await setMyExactStart(db, { meetupId: input.meetupId, lat: best.lat, lng: best.lng }, userId)
+  return { exactStart: true, matched: best.label }
+}
+
 /** Removes the caller's exact start, so drive times go back to their town. */
 export async function clearMyExactStart(db: Db, meetupId: string, userId: string) {
   await requireMember(db, meetupId, userId)

@@ -59,6 +59,9 @@ const plannerToolAnnotations: Record<SharedToolName, ToolAnnotations> = {
   get_invite_link: readOnly,
   search_towns: readOnly,
   set_my_start: { ...writes, idempotentHint: true },
+  // The address goes to an outside map service to find its point.
+  set_my_exact_address: { ...writes, idempotentHint: true, openWorldHint: true },
+  clear_my_exact_address: { ...writes, idempotentHint: true },
   save_my_preferences: { ...writes, idempotentHint: true },
   use_my_saved_preferences: { ...writes, idempotentHint: true },
   save_constraint: writes,
