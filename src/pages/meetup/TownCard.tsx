@@ -1,5 +1,5 @@
-import type { ReactNode } from 'react'
-import { CarIcon, CheckIcon, MapPinIcon } from '../../components/icons'
+import { useId, useState, type ReactNode } from 'react'
+import { CarIcon, CheckIcon, ChevronDownIcon, MapPinIcon } from '../../components/icons'
 import { formatMinutes } from '../../lib/format'
 
 export type Area = {
@@ -24,10 +24,22 @@ export function TownCard(props: {
   details?: ReactNode
   /** A short mark in place of the pin icon, like the venue's number on the map. */
   marker?: string
+  /** On phones, keep each member's drive behind a button so a long list stays short. */
+  foldTimes?: boolean
 }) {
   const { area } = props
+  const timesId = useId()
+  const [timesOpen, setTimesOpen] = useState(false)
+  const overCount = area.times.filter((t) => t.minutes > t.maxMinutes).length
+  const classes = [
+    'town-card',
+    props.listed ? 'town-card--listed' : '',
+    props.foldTimes ? 'town-card--fold' : '',
+    props.foldTimes && timesOpen ? 'is-times-open' : '',
+    props.className ?? '',
+  ]
   return (
-    <article className={`town-card${props.listed ? ' town-card--listed' : ''} ${props.className ?? ''}`.trim()}>
+    <article className={classes.filter(Boolean).join(' ')}>
       {props.listed ? (
         <span className="town-card__badge" aria-hidden="true">
           <CheckIcon size={14} />
@@ -56,7 +68,27 @@ export function TownCard(props: {
       </header>
       {props.details}
       <p className="town-card__label">Member drive times</p>
-      <ul className="drive-chips">
+      {props.foldTimes ? (
+        <button
+          type="button"
+          className="town-card__times-toggle"
+          aria-expanded={timesOpen}
+          aria-controls={timesId}
+          onClick={() => setTimesOpen((open) => !open)}
+        >
+          <span>
+            Drive time for each member
+            {overCount ? (
+              <span className="town-card__times-over">
+                {' '}
+                · {overCount === 1 ? '1 over their limit' : `${overCount} over their limits`}
+              </span>
+            ) : null}
+          </span>
+          <ChevronDownIcon size={16} />
+        </button>
+      ) : null}
+      <ul className="drive-chips" id={timesId}>
         {area.times.map((t) => {
           const over = t.minutes > t.maxMinutes
           return (
