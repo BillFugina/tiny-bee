@@ -3228,7 +3228,7 @@ button.close-chip:disabled {
   .town-card--fold .town-card__label {
     display: none;
   }
-  .town-card__times-toggle {
+  button.town-card__times-toggle {
     display: flex;
     align-items: center;
     justify-content: space-between;
@@ -3246,6 +3246,10 @@ button.close-chip:disabled {
     font-weight: 600;
     text-align: left;
     cursor: pointer;
+  }
+  button.town-card__times-toggle:hover:not(:disabled) {
+    background: none;
+    color: var(--body);
   }
   .town-card__times-toggle svg {
     flex: none;
