@@ -18,7 +18,7 @@ import { useIsSample } from '../../lib/sample'
 import { useTRPC } from '../../lib/trpc'
 import { pinLetter } from '../../lib/mapGroups'
 import { FieldErrors } from './FieldErrors'
-import { DiscoveryMap } from './MeetupMaps'
+import { DiscoveryMap, useMapsOn } from './MeetupMaps'
 import { TownCard } from './TownCard'
 import { useInvalidateMeetup } from './useInvalidateMeetup'
 import { useVenueRatings, VenueRating } from './VenueRating'
@@ -51,6 +51,7 @@ export function VenueFinder(props: {
   const { meetupId, averageWeight } = props
   const trpc = useTRPC()
   const isSample = useIsSample()
+  const mapsOn = useMapsOn()
   const [kind, setKind] = useState<VenueKind>('restaurant')
   const [shown, setShown] = useState<{ key: string; limit: number }>({ key: '', limit: VENUE_PAGE })
   // A new kind or ranking starts again from one page.
@@ -126,7 +127,7 @@ export function VenueFinder(props: {
           {search.data.venues.map((v, i) => (
             <li key={v.placeId} id={`venue-${v.placeId}`}>
               <TownCard
-                marker={pinLetter(i)}
+                marker={mapsOn ? pinLetter(i) : undefined}
                 area={{
                   id: v.placeId,
                   name: v.name,

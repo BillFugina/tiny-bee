@@ -6,6 +6,7 @@ import {
   SAMPLE_READ_ONLY,
   sampleHandlers,
   sampleMutations,
+  type SampleMapsConfig,
   type SampleStage,
   type SampleState,
 } from './meetup.js'
@@ -27,10 +28,15 @@ export function findHandler(handlers: ReturnType<typeof sampleHandlers>, path: s
  */
 export function sampleLink(
   stage: SampleStage,
-  options: { state?: SampleState; onStage?: (next: SampleStage) => void } = {},
+  options: {
+    state?: SampleState
+    onStage?: (next: SampleStage) => void
+    /** The real app's map key, asked for only when the page wants a map. */
+    mapsConfig?: () => Promise<SampleMapsConfig>
+  } = {},
 ): TRPCLink<AppRouter> {
   const state = options.state ?? newSampleState()
-  const handlers = sampleHandlers(stage, new Date(), state)
+  const handlers = sampleHandlers(stage, new Date(), state, options.mapsConfig)
   // Move stages once the write's own result is in, so the page that made it hears back first.
   const mutations = sampleMutations(stage, state, (next) => setTimeout(() => options.onStage?.(next), 0))
   return () =>

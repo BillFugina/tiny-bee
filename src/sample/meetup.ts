@@ -6,6 +6,7 @@
  */
 import type { inferRouterInputs, inferRouterOutputs } from '@trpc/server'
 import {
+  distanceKm,
   estimatedTravelTimes,
   estimateMinutes,
   findFairAreas,
@@ -14,6 +15,7 @@ import {
   type LatLng,
   type Traveler,
 } from '../../domain/index.js'
+import type { ReachArea } from '../../server/maps/reach.js'
 import type { AppRouter } from '../../server/routers/index.js'
 import {
   FAVOR_CHOICES,
@@ -353,6 +355,53 @@ type Handlers = {
 type ShortlistItem = Outputs['shortlist']['list']['items'][number]
 type Message = Outputs['checkin']['history']['messages'][number]
 type MyNeeds = Outputs['venues']['myNeeds']['needs']
+
+/** The browser key for Google maps, or null when this deployment has maps off. */
+export type SampleMapsConfig = Outputs['maps']['config']
+
+/** Points around each circle. Plenty for a smooth edge at the zooms the map fits to. */
+const CIRCLE_POINTS = 64
+
+/**
+ * Roughly how far someone can drive in `minutes`, as a circle around their
+ * town. The sample's drive times are the same straight-line estimates, so the
+ * circles agree with the times on the cards. Real meetups draw road-based areas.
+ */
+export function driveCircle(center: LatLng, minutes: number): ReachArea {
+  // Minutes per km, from the same estimate the sample's drive times use.
+  const probe = { lat: center.lat + 0.1, lng: center.lng }
+  const km = minutes / (estimateMinutes(center, probe) / distanceKm(center, probe))
+  const latKm = distanceKm(center, { lat: center.lat + 1, lng: center.lng })
+  const lngKm = distanceKm(center, { lat: center.lat, lng: center.lng + 1 })
+  const round = (n: number) => Math.round(n * 1e5) / 1e5
+  const ring = Array.from({ length: CIRCLE_POINTS + 1 }, (_, i) => {
+    const angle = (2 * Math.PI * (i % CIRCLE_POINTS)) / CIRCLE_POINTS
+    return [round(center.lng + (km / lngKm) * Math.sin(angle)), round(center.lat + (km / latKm) * Math.cos(angle))]
+  })
+  return { type: 'MultiPolygon', coordinates: [[ring]] }
+}
+
+/** The made-up group on the map: a pin on each person's town, and how far each will drive. */
+function mapPeople(): Outputs['maps']['people'] {
+  return {
+    reach: null,
+    failed: false,
+    people: PEOPLE.map((p) => {
+      const t = town(p.town)
+      return {
+        name: p.name,
+        isMe: p.userId === ME,
+        town: t.name,
+        lat: t.lat,
+        lng: t.lng,
+        maxMinutes: p.maxMinutes,
+        shownMinutes: p.maxMinutes,
+        area: driveCircle(t, p.maxMinutes),
+      }
+    }),
+  }
+}
+
 type When = { startsAt: Date; timeZone: string; durationMinutes: number }
 
 /**
@@ -399,7 +448,13 @@ function sampleToken(): string {
 }
 
 /** The answers to every read the meetup page makes, for one stage of the sample. */
-export function sampleHandlers(stage: SampleStage, now = new Date(), state: SampleState = newSampleState()): Handlers {
+export function sampleHandlers(
+  stage: SampleStage,
+  now = new Date(),
+  state: SampleState = newSampleState(),
+  /** Asks the real app for its map key, so the sample shows a map when the app does. */
+  mapsConfig: () => Promise<SampleMapsConfig> = async () => null,
+): Handlers {
   const phase = stage
   const defaultWhen: When = {
     startsAt: nextSaturdayLunch(now),
@@ -541,7 +596,7 @@ export function sampleHandlers(stage: SampleStage, now = new Date(), state: Samp
       },
     },
     invites: { available: () => ({ available: false }), list: () => [] },
-    maps: { config: () => null },
+    maps: { config: () => mapsConfig(), people: () => mapPeople() },
     live: { token: () => null },
     shortlist: {
       list: async () => ({ phase, max: SHORTLIST_MAX, kind: 'venue' as const, items: await shortlistItems() }),
