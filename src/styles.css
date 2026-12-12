@@ -3215,3 +3215,61 @@ button.close-chip:disabled {
 .sample-banner__start {
   margin-left: auto;
 }
+
+/* Venue cards fold each member's drive behind a button on phones, so the list stays short. */
+.town-card__times-toggle {
+  display: none;
+}
+@media (max-width: 640px) {
+  .town-card--fold {
+    gap: 12px;
+    padding: 18px;
+  }
+  .town-card--fold .town-card__label {
+    display: none;
+  }
+  button.town-card__times-toggle {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    width: 100%;
+    min-height: 44px;
+    padding: 12px 0 0;
+    border: 0;
+    border-top: 1px solid var(--border);
+    border-radius: 0;
+    background: none;
+    color: var(--muted);
+    font: inherit;
+    font-size: 0.88rem;
+    font-weight: 600;
+    text-align: left;
+    cursor: pointer;
+  }
+  button.town-card__times-toggle:hover:not(:disabled) {
+    background: none;
+    color: var(--body);
+  }
+  .town-card__times-toggle svg {
+    flex: none;
+    transition: transform 0.2s ease;
+  }
+  .is-times-open .town-card__times-toggle svg {
+    transform: rotate(180deg);
+  }
+  .town-card__times-over {
+    color: var(--error);
+  }
+  .town-card--fold:not(.is-times-open) .drive-chips {
+    display: none;
+  }
+  .town-card--fold .drive-chips {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@media (max-width: 640px) and (prefers-reduced-motion: reduce) {
+  .town-card__times-toggle svg {
+    transition: none;
+  }
+}

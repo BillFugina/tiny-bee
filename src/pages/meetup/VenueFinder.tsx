@@ -17,6 +17,8 @@ import { CheckIcon, ClockIcon, MapPinIcon, PlusIcon, SearchIcon } from '../../co
 import { useIsSample } from '../../lib/sample'
 import { useTRPC } from '../../lib/trpc'
 import { pinLetter } from '../../lib/mapGroups'
+import { usePhoneLayout } from '../../lib/usePhoneLayout'
+import { nextVenueStep, PHONE_VENUE_STEP, venuesOnScreen } from '../../lib/venuePaging'
 import { FieldErrors } from './FieldErrors'
 import { DiscoveryMap, useMapsOn } from './MeetupMaps'
 import { TownCard } from './TownCard'
@@ -71,6 +73,23 @@ export function VenueFinder(props: {
     ),
   )
 
+  // A phone shows a few venues at a time, so the list stays short.
+  const phone = usePhoneLayout()
+  const [revealed, setRevealed] = useState<{ key: string; count: number }>({ key: '', count: PHONE_VENUE_STEP })
+  const revealedCount = revealed.key === searchKey ? revealed.count : PHONE_VENUE_STEP
+  const loaded = search.data?.venues ?? []
+  const onScreen = loaded.slice(0, venuesOnScreen(loaded.length, revealedCount, phone))
+  const nextStep = nextVenueStep({
+    loaded: loaded.length,
+    revealed: revealedCount,
+    phone,
+    canLoadMore: !!search.data?.more && limit < VENUES_MAX,
+  })
+  const showMore = () => {
+    setRevealed({ key: searchKey, count: Math.max(revealedCount, onScreen.length) + PHONE_VENUE_STEP })
+    if (nextStep === 'load') setShown({ key: searchKey, limit: limit + VENUE_PAGE })
+  }
+
   const ratings = useVenueRatings(meetupId, search.data?.venues.map((v) => v.token) ?? [])
 
   const planning = shortlist.data?.phase === 'planning'
@@ -124,7 +143,7 @@ export function VenueFinder(props: {
     results = (
       <>
         <ol className={`town-list${search.isPlaceholderData ? ' is-stale' : ''}`}>
-          {search.data.venues.map((v, i) => (
+          {onScreen.map((v, i) => (
             <li key={v.placeId} id={`venue-${v.placeId}`}>
               <TownCard
                 marker={mapsOn ? pinLetter(i) : undefined}
@@ -137,6 +156,7 @@ export function VenueFinder(props: {
                   times: v.times,
                 }}
                 listed={v.onShortlist || listed.has(`${v.name}, ${v.town}`)}
+                foldTimes
                 subtitle={[v.category, v.town].filter(Boolean).join(' · ')}
                 details={
                   <VenueDetails
@@ -154,12 +174,12 @@ export function VenueFinder(props: {
             </li>
           ))}
         </ol>
-        {search.data.more && limit < VENUES_MAX ? (
+        {nextStep !== 'none' ? (
           <button
             type="button"
             className="button button--soft button--block venues__more"
             disabled={search.isPlaceholderData}
-            onClick={() => setShown({ key: searchKey, limit: limit + VENUE_PAGE })}
+            onClick={showMore}
           >
             {search.isPlaceholderData ? 'Loading more…' : 'Show more places'}
           </button>
@@ -192,7 +212,7 @@ export function VenueFinder(props: {
       <DiscoveryMap
         meetupId={meetupId}
         towns={props.fairTowns}
-        venues={(search.data?.venues ?? []).map((v) => ({
+        venues={onScreen.map((v) => ({
           placeId: v.placeId,
           name: v.name,
           label: `${v.name}, ${v.town}`,
