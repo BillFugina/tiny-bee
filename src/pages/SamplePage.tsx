@@ -6,9 +6,15 @@ import type { AppRouter } from '../../server/routers/index.js'
 import { ArrowRightIcon } from '../components/icons'
 import { authClient } from '../lib/auth-client'
 import { SampleContext } from '../lib/sample'
-import { TRPCProvider } from '../lib/trpc'
+import { TRPCProvider, useTRPCClient } from '../lib/trpc'
 import { sampleLink } from '../sample/link'
-import { newSampleState, SAMPLE_MEETUP_ID, type SampleStage, type SampleState } from '../sample/meetup'
+import {
+  newSampleState,
+  SAMPLE_MEETUP_ID,
+  type SampleMapsConfig,
+  type SampleStage,
+  type SampleState,
+} from '../sample/meetup'
 import { MemberView } from './MeetupPage'
 
 const STAGES: { stage: SampleStage; label: string }[] = [
@@ -29,6 +35,15 @@ export function SamplePage() {
   const stage = STAGES.find((s) => s.stage === asked)?.stage ?? 'planning'
   // What the visitor has done here, kept for as long as the page is open.
   const [state] = useState<SampleState>(newSampleState)
+  // The app's own map key, so the made-up places show on a map. Asked for once, and only when a map is wanted.
+  const app = useTRPCClient()
+  const [mapsConfig] = useState(() => {
+    let asked: Promise<SampleMapsConfig> | undefined
+    return () => {
+      asked ??= app.maps.config.query().catch(() => null)
+      return asked
+    }
+  })
 
   const show = (next: SampleStage) => {
     setParams((p) => {
@@ -74,13 +89,18 @@ export function SamplePage() {
           Start your own <ArrowRightIcon size={16} />
         </Link>
       </section>
-      <SampleMeetup key={stage} stage={stage} state={state} onStage={show} />
+      <SampleMeetup key={stage} stage={stage} state={state} onStage={show} mapsConfig={mapsConfig} />
     </SampleContext.Provider>
   )
 }
 
 /** One stage of the sample, with its own cache so switching stages starts clean. */
-function SampleMeetup(props: { stage: SampleStage; state: SampleState; onStage: (next: SampleStage) => void }) {
+function SampleMeetup(props: {
+  stage: SampleStage
+  state: SampleState
+  onStage: (next: SampleStage) => void
+  mapsConfig: () => Promise<SampleMapsConfig>
+}) {
   const [queryClient] = useState(
     () =>
       new QueryClient({
@@ -92,7 +112,7 @@ function SampleMeetup(props: { stage: SampleStage; state: SampleState; onStage: 
   )
   const [trpcClient] = useState(() =>
     createTRPCClient<AppRouter>({
-      links: [sampleLink(props.stage, { state: props.state, onStage: props.onStage })],
+      links: [sampleLink(props.stage, { state: props.state, onStage: props.onStage, mapsConfig: props.mapsConfig })],
     }),
   )
   return (

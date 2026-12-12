@@ -122,9 +122,12 @@ describe.skipIf(!url)('meetup maps against Postgres', () => {
     await db.delete(user).where(inArray(user.id, [me.id, friend.id, stranger.id]))
   })
 
-  it('hands out the browser key only when maps are on', async () => {
+  it('hands out the browser key only when maps are on, signed in or not', async () => {
     expect(await as(me).maps.config()).toEqual({ key: 'browser-key', mapId: null })
     expect(await as(me, null).maps.config()).toBeNull()
+    // The sample meetup shows a map to visitors who haven't signed in.
+    const visitor = createCaller({ db, user: null, towns, maps })
+    expect(await visitor.maps.config()).toEqual({ key: 'browser-key', mapId: null })
   })
 
   it("draws each member's area from their town, never their exact address, capped at an hour", async () => {

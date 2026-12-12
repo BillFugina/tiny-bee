@@ -5,6 +5,7 @@ import type { AppRouter } from '../../../server/routers/index.js'
 import { MeetupMap, PERSON_COLORS, type MapArea, type MapPin } from '../../components/MeetupMap'
 import { formatMinutes } from '../../lib/format'
 import { pinLetter } from '../../lib/mapGroups'
+import { useIsSample } from '../../lib/sample'
 import { useTRPC } from '../../lib/trpc'
 
 type ShortlistItem = inferRouterOutputs<AppRouter>['shortlist']['list']['items'][number]
@@ -12,7 +13,8 @@ type ShortlistItem = inferRouterOutputs<AppRouter>['shortlist']['list']['items']
 /** Drive areas are drawn fresh and, like Google's other content, held only while on screen. */
 const PEOPLE_STALE_MS = 30 * 60_000
 
-function useMapsOn() {
+/** Whether this app shows Google maps. Venue cards show their pin letter only when it does. */
+export function useMapsOn() {
   const trpc = useTRPC()
   const config = useQuery(trpc.maps.config.queryOptions(undefined, { staleTime: Infinity }))
   return !!config.data
@@ -56,6 +58,7 @@ export function DiscoveryMap(props: {
 }) {
   const trpc = useTRPC()
   const on = useMapsOn()
+  const isSample = useIsSample()
   const [showAreas, setShowAreas] = useState(true)
   const [selected, setSelected] = useState<string | null>(null)
   const people = useQuery(
@@ -145,6 +148,9 @@ export function DiscoveryMap(props: {
         <p className="muted small">
           {areas.length && showAreas
             ? 'The fair towns sit where the shaded areas overlap. Each area starts from that person’s town. '
+            : ''}
+          {areas.length && showAreas && isSample
+            ? 'In the sample the areas are rough circles; real meetups follow the roads. '
             : ''}
           Each house is a person’s town, in their color. Letters match the venue list; tap a pin to jump to its card. A
           dark pin with a count holds places too close together to show apart; tap it to zoom in.

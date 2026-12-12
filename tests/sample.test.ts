@@ -3,6 +3,7 @@ import { join } from 'node:path'
 import { createTRPCClient } from '@trpc/client'
 import { describe, expect, it } from 'vitest'
 import type { AppRouter } from '../server/routers/index.js'
+import { estimateMinutes } from '../domain/index.js'
 import { FAVOR_CHOICES, VENUE_KINDS } from '../shared/schemas.js'
 import { findHandler, sampleLink } from '../src/sample/link.js'
 import { whyItWon } from '../src/pages/meetup/explainResult.js'
@@ -25,7 +26,6 @@ const NOT_CALLED: Record<string, string> = {
   'meetups.preview': 'only for people who have not joined; the sample viewer is a member',
   'meetups.invitePreview': 'only for signed-out visitors to a real invite link; the sample renders the member view',
   'meetups.suggestAddresses': 'exact addresses are off (addressSearch is false)',
-  'maps.people': 'maps are off (maps.config is null)',
   'venues.ratings': 'ratings are off (venues.available.ratings is false)',
 }
 
@@ -60,6 +60,25 @@ describe('sample meetup', () => {
     const handlers = sampleHandlers('planning')
     const missing = reads.filter((path) => !findHandler(handlers, path) && !(path in NOT_CALLED))
     expect(missing).toEqual([])
+  })
+
+  it("shows a map only when the app has a map key, with each person's town and how far they drive", async () => {
+    expect(await client('planning').maps.config.query()).toBeNull()
+    const key = { key: 'browser-key', mapId: null }
+    const trpc = createTRPCClient<AppRouter>({ links: [sampleLink('planning', { mapsConfig: async () => key })] })
+    expect(await trpc.maps.config.query()).toEqual(key)
+    const view = await trpc.maps.people.query({ meetupId })
+    expect(view.people.map((p) => p.name)).toEqual(['Maya', 'Theo', 'Priya', 'Sam'])
+    expect(view.people.filter((p) => p.isMe).map((p) => p.name)).toEqual(['Maya'])
+    for (const p of view.people) {
+      // Each area's edge is the person's drive limit away, by the same estimate as the cards' drive times.
+      const ring = p.area?.coordinates[0]?.[0] ?? []
+      expect(ring.length).toBeGreaterThan(8)
+      for (const [lng = NaN, lat = NaN] of ring) {
+        const minutes = estimateMinutes({ lat: p.lat, lng: p.lng }, { lat, lng })
+        expect(Math.abs(minutes - p.maxMinutes) / p.maxMinutes).toBeLessThan(0.02)
+      }
+    }
   })
 
   it.each(STAGES)('refuses the writes it does not act out while %s', async (stage) => {
