@@ -61,10 +61,12 @@ export function SamplePage() {
           <p id="sample-title" className="kicker">
             Sample meetup
           </p>
-          <p>
+          <p className="sample-banner__long">
             Maya, Theo, Priya and Sam are made up, and so are the places. You're Maya, so go ahead and try things: it
             all plays out on this page, and nothing is saved.
           </p>
+          {/* Phones get one line, so the meetup itself starts on the first screen. */}
+          <p className="sample-banner__short">You're Maya, and nothing here is saved.</p>
         </div>
         <div className="kind-chips" role="group" aria-label="Show the meetup while">
           {STAGES.map((s) => (

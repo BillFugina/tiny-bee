@@ -78,13 +78,15 @@ export function StatusBand(props: {
           {/* Once the place is picked, inviting is no longer the main thing to do. */}
           <button
             type="button"
-            className={props.stage === 'decided' ? 'ghost-button' : 'button button--invite'}
+            className={`${props.stage === 'decided' ? 'ghost-button' : 'button button--invite'} status-band__invite`}
             aria-expanded={props.inviteOpen}
             aria-controls="invite-panel"
+            title="Invite link"
             onClick={props.onToggleInvite}
           >
             <ShareIcon size={16} />
-            Invite link
+            {/* On a phone the button shrinks to its icon beside the title; the label stays for screen readers. */}
+            <span className="status-band__invite-label">Invite link</span>
           </button>
         </div>
       </div>

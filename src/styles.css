@@ -3215,6 +3215,95 @@ button.close-chip:disabled {
 .sample-banner__start {
   margin-left: auto;
 }
+.sample-banner__short {
+  display: none;
+}
+
+/*
+ * Phone: the sample banner and the meetup band shrink so the step itself starts
+ * on the first screen. The banner is one line over the stage switch, and Invite
+ * link becomes an icon button on the title's row.
+ */
+@media (max-width: 640px) {
+  .sample-banner {
+    gap: 10px;
+    padding: 12px 14px;
+  }
+  .sample-banner__text {
+    flex-basis: 100%;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 2px 10px;
+  }
+  .sample-banner__long {
+    display: none;
+  }
+  .sample-banner__short {
+    display: block;
+    color: var(--muted);
+    font-size: 0.88rem;
+  }
+  .sample-banner .kind-chips {
+    gap: 6px;
+  }
+  .sample-banner .pill-button {
+    padding: 8px 14px;
+  }
+  .sample-banner__start {
+    padding: 8px 14px;
+    font-size: 0.85rem;
+  }
+  .sample-banner + .meetup > .status-band {
+    margin-top: 12px;
+  }
+  .status-band__inner {
+    gap: 8px 12px;
+    padding-top: 12px;
+    padding-bottom: 12px;
+  }
+  .status-band__title {
+    flex: 1 1 0;
+    gap: 12px;
+  }
+  .status-band__text {
+    gap: 4px;
+  }
+  .status-band h1 {
+    font-size: 1.3rem;
+  }
+  /* The invite button joins the title's row; the voting deadline drops to its own line below. */
+  .status-band__actions {
+    display: contents;
+  }
+  .status-band__when {
+    order: 1;
+    flex-basis: 100%;
+  }
+  .status-band__invite,
+  button.status-band__invite {
+    flex: none;
+    width: 44px;
+    height: 44px;
+    padding: 0;
+    border-radius: 50%;
+  }
+  .status-band__invite-label {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    white-space: nowrap;
+  }
+}
+
+/* Below the side-column width the shortlist bar is pinned to the bottom, so the page leaves room under it. */
+@media (max-width: 979px) {
+  .page:has(.shortlist-bar) {
+    padding-bottom: calc(160px + env(safe-area-inset-bottom));
+  }
+}
 
 /* Venue cards fold each member's drive behind a button on phones, so the list stays short. */
 .town-card__times-toggle {
