@@ -196,10 +196,14 @@ export async function sendCheckin(
 
     const toolCtx = { db, towns, meetupId, userId, origin, travelTimes, venues }
 
+    // Set once a model call is refused because older thinking no longer fits
+    // today's prompt and tools; the rest of the turn then asks the API to drop it.
+    let dropStaleThinking = false
+
     for (let step = 0; ; step++) {
       if (step >= MAX_STEPS) throw plannerFailed('The planner took too many steps on that one.')
       await lease.check()
-      const response: ModelResponse = await callModel(planner.model, {
+      const request: ModelRequest = {
         model: planner.config.model,
         max_tokens: 16000,
         system: PLANNER_SYSTEM_PROMPT,
@@ -208,7 +212,16 @@ export async function sendCheckin(
         output_config: { effort: planner.config.effort },
         cache_control: { type: 'ephemeral' },
         ...fallbackSettings(planner.config.model),
-      })
+      }
+      let response: ModelResponse
+      try {
+        response = await callModel(planner.model, dropStaleThinking ? withStaleThinkingDropped(request) : request)
+      } catch (error) {
+        if (dropStaleThinking || !isStaleThinking(error)) throw error
+        console.warn('[planner] saved thinking no longer fits the prompt or tools; dropping it for this turn')
+        dropStaleThinking = true
+        response = await callModel(planner.model, withStaleThinkingDropped(request))
+      }
 
       // A model call can outlast the lease; a turn that was taken over while
       // waiting stops here, before it acts on the reply.
@@ -302,11 +315,40 @@ async function claimLease(db: Db, meetupId: string, userId: string) {
   }
 }
 
+export const THINKING_BINDING_BETA = 'thinking-binding-controls-2026-08-01'
+
+/**
+ * Saved thinking is bound to the system prompt and tools it was written
+ * under, so a deploy that changes either makes the API refuse older chats
+ * with this 400.
+ */
+export function isStaleThinking(error: unknown): boolean {
+  return (
+    error instanceof Anthropic.APIError &&
+    error.status === 400 &&
+    /bound to a different conversation/i.test(error.message)
+  )
+}
+
+/**
+ * The same request, asking the API to leave out saved thinking that no longer
+ * fits instead of refusing it. The chat and tool results all stay; only the
+ * planner's old private reasoning is skipped.
+ */
+export function withStaleThinkingDropped(request: ModelRequest): ModelRequest {
+  return {
+    ...request,
+    betas: [...(request.betas ?? []), THINKING_BINDING_BETA],
+    thinking: { type: 'adaptive', block_binding: { prefix_mismatch_behavior: 'drop_block' } },
+  }
+}
+
 async function callModel(model: PlannerModel, request: Parameters<PlannerModel['create']>[0]) {
   try {
     return await model.create(request)
   } catch (error) {
     if (!(error instanceof Anthropic.APIError)) throw error
+    if (isStaleThinking(error)) throw error
     console.error('[planner] model call failed:', error.status, error.message)
     if (error.status === 401 || error.status === 403) {
       throw new TRPCError({ code: 'PRECONDITION_FAILED', message: "The planner's API key isn't working." })
