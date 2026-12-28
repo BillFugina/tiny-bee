@@ -2,7 +2,14 @@ import { randomUUID } from 'node:crypto'
 import Anthropic from '@anthropic-ai/sdk'
 import { and, eq, inArray } from 'drizzle-orm'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
-import { DEFAULT_PLANNER, echoable, fallbackSettings } from '../server/agent/checkin.js'
+import {
+  DEFAULT_PLANNER,
+  echoable,
+  fallbackSettings,
+  isStaleThinking,
+  THINKING_BINDING_BETA,
+  withStaleThinkingDropped,
+} from '../server/agent/checkin.js'
 import type { ModelRequest, ModelResponse, PlannerModel } from '../server/agent/model.js'
 import { plannerToolDefinitions, runPlannerTool } from '../server/agent/tools.js'
 import { PLANNER_SYSTEM_PROMPT } from '../server/agent/prompt.js'
@@ -33,6 +40,23 @@ const reply = (stop_reason: ModelResponse['stop_reason'], content: unknown[]): M
 const thinking = (text: string) => ({ type: 'thinking', thinking: text, signature: `sig-${text}` })
 const text = (t: string) => ({ type: 'text', text: t, citations: null })
 const call = (name: string, input: unknown) => ({ type: 'tool_use', id: `toolu_${randomUUID()}`, name, input })
+
+/** The 400 the API sends when saved thinking was written under another prompt or tool list. */
+const staleThinking = () => {
+  throw Anthropic.APIError.generate(
+    400,
+    {
+      type: 'error',
+      error: {
+        type: 'invalid_request_error',
+        message:
+          'messages.1.content.0: Invalid `signature` in `thinking` block. The block is bound to a different conversation.',
+      },
+    },
+    undefined,
+    new Headers(),
+  )
+}
 
 /** A planner that plays back scripted replies and keeps a copy of every request. */
 function scripted(...replies: (ModelResponse | (() => never))[]) {
@@ -86,6 +110,44 @@ describe('echoable', () => {
       text('done'),
     ] as Block[]
     expect(echoable(content).map((b) => b.type)).toEqual(['text', 'fallback', 'thinking', 'text'])
+  })
+})
+
+describe('stale thinking', () => {
+  it('recognizes only the bound-to-a-different-conversation 400', () => {
+    expect(() => staleThinking()).toThrow()
+    let error: unknown
+    try {
+      staleThinking()
+    } catch (e) {
+      error = e
+    }
+    expect(isStaleThinking(error)).toBe(true)
+    const other = Anthropic.APIError.generate(
+      400,
+      { type: 'error', error: { type: 'invalid_request_error', message: 'max_tokens: too large' } },
+      undefined,
+      new Headers(),
+    )
+    expect(isStaleThinking(other)).toBe(false)
+    expect(isStaleThinking(new Error('bound to a different conversation'))).toBe(false)
+  })
+
+  it('asks the API to drop stale thinking and keeps the other betas', () => {
+    const request = {
+      model: 'claude-opus-5-5',
+      max_tokens: 10,
+      messages: [],
+      ...fallbackSettings('claude-opus-5-5'),
+    }
+    expect(withStaleThinkingDropped(request)).toMatchObject({
+      betas: ['server-side-fallback-2026-07-01', THINKING_BINDING_BETA],
+      fallbacks: 'default',
+      thinking: { type: 'adaptive', block_binding: { prefix_mismatch_behavior: 'drop_block' } },
+    })
+    expect(withStaleThinkingDropped({ model: DEFAULT_PLANNER.model, max_tokens: 10, messages: [] }).betas).toEqual([
+      THINKING_BINDING_BETA,
+    ])
   })
 })
 
@@ -220,6 +282,48 @@ describe.skipIf(!url)('check-in against Postgres', () => {
       content: [thinking('confirm'), text('Got it: Westford, NC, up to 45 minutes.')],
     })
     expect(replayed.at(-1)).toEqual({ role: 'user', content: [{ type: 'text', text: 'thanks' }] })
+  })
+
+  it('drops thinking saved under an older prompt instead of failing the turn', async () => {
+    const meetupId = await newMeetup('Old chat')
+    const first = scripted(reply('end_turn', [thinking('hello'), text('Hi Ana.')]))
+    await as(ana, first.planner).checkin.send({ meetupId, text: 'hi' })
+
+    // A deploy changed the prompt, so the API refuses the saved thinking once,
+    // and the rest of the turn asks it to drop what no longer fits.
+    const second = scripted(
+      staleThinking,
+      reply('tool_use', [thinking('look'), call('search_towns', { query: 'Westford, NC' })]),
+      reply('end_turn', [thinking('done'), text('Westford it is.')]),
+    )
+    const sent = await as(ana, second.planner).checkin.send({ meetupId, text: 'I start in Westford NC' })
+    expect(sent.messages.at(-1)).toMatchObject({ role: 'assistant', text: 'Westford it is.' })
+    expect(second.requests).toHaveLength(3)
+    expect(second.requests[0]).not.toHaveProperty('thinking')
+    for (const r of second.requests.slice(1)) {
+      expect(r.betas).toEqual([THINKING_BINDING_BETA])
+      expect(r.thinking).toEqual({ type: 'adaptive', block_binding: { prefix_mismatch_behavior: 'drop_block' } })
+    }
+    // The saved chat keeps every block, so nothing is lost if the prompt changes back.
+    expect(second.requests[1]!.messages[1]).toEqual({
+      role: 'assistant',
+      content: [thinking('hello'), text('Hi Ana.')],
+    })
+  })
+
+  it('still fails a turn when the API refuses the request for another reason', async () => {
+    const meetupId = await newMeetup('Other 400')
+    const bad = () => {
+      throw Anthropic.APIError.generate(
+        400,
+        { type: 'error', error: { type: 'invalid_request_error', message: 'max_tokens: too large' } },
+        undefined,
+        new Headers(),
+      )
+    }
+    const turn = scripted(bad)
+    await expect(as(ana, turn.planner).checkin.send({ meetupId, text: 'hi' })).rejects.toThrow()
+    expect(turn.requests).toHaveLength(1)
   })
 
   it("keeps one member's notes and limits out of another member's chat", async () => {
